@@ -47,6 +47,9 @@ import app.veyl.ui.components.SectionLabel
 import app.veyl.ui.theme.Sev
 
 /** One adb call; works the same in Windows PowerShell, cmd and macOS/Linux shells. */
+private const val DEVELOPER = "spido07"
+private const val REPO_URL = "https://github.com/spido07/Veyl"
+
 private const val ADB_GRANT = "adb shell \"pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS\""
 
 @SuppressLint("BatteryLife")
@@ -102,9 +105,12 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     WarningSound.entries.forEach { w ->
                         FilterChip(selected = s.sound == w, onClick = { s.chooseSound(w) }, label = { Text(w.label) },
-                            leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(16.dp)) }, shape = RoundedCornerShape(50))
+                            leadingIcon = { Icon(if (s.sound == w) Icons.Rounded.CheckCircle else Icons.Rounded.MusicNote, null, Modifier.size(16.dp)) },
+                            shape = RoundedCornerShape(50))
                     }
                 }
+                Toggle("Spoken alerts", "Off by default. When on, a short English voice line follows the tone, e.g. " +
+                    "\"An app read your contacts in the background\". Follows quiet hours and silent mode like the tone.", s.voiceOn, s::setVoice)
             }
         }
         item { SectionLabel("Checking") }
@@ -123,12 +129,27 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                 TextButton(onClick = s::clearHistory) { Text("Clear history", color = Sev.red) }
             }
         }
-        item { Spacer(Modifier.height(12.dp)); Text(run {
-            val pi = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
-            val updated = pi?.lastUpdateTime?.let { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) }
-            "Veyl ${pi?.versionName ?: ""}" + (updated?.let { " · updated $it" } ?: "") + "\nInter font under SIL Open Font License"
-        }, style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp)) }
+        item { SectionLabel("About") }
+        item {
+            Group {
+                val pi = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
+                val updated = pi?.lastUpdateTime?.let { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) }
+                Text("Veyl ${pi?.versionName ?: ""}", style = MaterialTheme.typography.titleSmall)
+                Text("Developed by $DEVELOPER" + (updated?.let { " · updated $it" } ?: ""), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().clickable { open(Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL))) }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Source code & updates", style = MaterialTheme.typography.titleSmall)
+                        Text(REPO_URL.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Open source. Inter font under SIL Open Font License.", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 

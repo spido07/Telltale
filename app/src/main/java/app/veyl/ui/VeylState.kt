@@ -45,6 +45,7 @@ class VeylState(private val ctx: Context) {
     var loaded by mutableStateOf(false)
 
     var sound by mutableStateOf(app.veyl.alert.WarningSound.PULSE)
+    var voiceOn by mutableStateOf(app.veyl.alert.VoiceLines.DEFAULT_ON)
     var batteryHealth by mutableStateOf<HealthInfo?>(null)
     var notifyPrefs by mutableStateOf(app.veyl.alert.NotifyPrefs())
     var lastCheck by mutableStateOf<Long?>(null)
@@ -83,6 +84,7 @@ class VeylState(private val ctx: Context) {
             val fast = db.getFlag(VeylDb.FAST_MODE, false)
             val silent = db.getFlag(VeylDb.RESPECT_SILENT, false)
             val snd = alerter.selectedSound()
+            val vOn = alerter.voiceOn()
             val all = db.batterySamples(0)
             val design = db.getLong(Checks.DESIGN_MAH)?.toInt() ?: collector.designCapacityMah()
             // Smoothed value from background checks; fall back to a live reading on first open.
@@ -97,7 +99,7 @@ class VeylState(private val ctx: Context) {
                 batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
                 grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
-                neverSleeping = sleep; fastMode = fast; respectSilent = silent; sound = snd; checking = false; loaded = true
+                neverSleeping = sleep; fastMode = fast; respectSilent = silent; sound = snd; voiceOn = vOn; checking = false; loaded = true
             }
         }
     }
@@ -130,7 +132,12 @@ class VeylState(private val ctx: Context) {
     fun chooseSound(s: app.veyl.alert.WarningSound) {
         sound = s
         io.execute { db.putLong(Alerter.SOUND_KEY, s.ordinal.toLong()) }
-        Alerter(ctx).testSound(s)
+        Alerter(ctx).testSound(s, withVoice = false)
+    }
+    fun setVoice(on: Boolean) {
+        voiceOn = on
+        // Switching on plays a sample so the user hears what they enabled.
+        io.execute { db.setFlag(Alerter.VOICE_ON, on); if (on) Alerter(ctx).speak("general", force = true) }
     }
 
     companion object {

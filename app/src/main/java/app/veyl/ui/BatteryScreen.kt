@@ -125,6 +125,10 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
                 }
             }
         }
+        item { SectionLabel("Insights") }
+        item { NightGuardCard(s) }
+        item { LifeScoreCard(s) }
+        item { HeatDetectiveCard(s) }
         item { SectionLabel("Tips") }
         item {
             Tip(Icons.Rounded.Power, Sev.green, "Charge to $target% — it covers your day",

@@ -2,7 +2,7 @@
 
 **[⬇ Download the latest APK](https://github.com/spido07/Veyl/releases/latest)** · Android 13+ · developed by [spido07](https://github.com/spido07)
 
-> **A computer (PC, Mac or Linux) is required for the full setup.** Installing the APK on the phone is enough for the battery features, but the privacy timeline (which app used your photos, microphone, camera, SMS, contacts or location in the background) needs a one-time setup from a computer over USB. See [Install](#install). Without it, Veyl cannot see other apps' data use, and Android gives apps no way to grant that permission to themselves.
+> **Veyl is installed with `adb` from a computer** (PC, Mac or Linux) over USB. It takes about two minutes, once. See [Install](#install).
 
 A modern, on-device privacy timeline for Android. Veyl shows, in plain English, every change on your phone:
 
@@ -40,36 +40,22 @@ Built-in system apps' background access is logged as *Normal* to avoid alert fat
 
 ## Install
 
-### What you need
+Veyl is installed from a computer with `adb` (Android platform-tools). It takes about two minutes and is needed only once.
 
-| | Without a computer | With a computer (full setup) |
-|---|---|---|
-| Install the APK on the phone | yes | yes |
-| Battery tab, Battery Health, Night Guard, Heat Detective, Life Score | yes | yes |
-| App installs, updates and permission changes | yes | yes |
-| **Which app used photos, mic, camera, SMS, contacts, location in the background** | **no** | **yes** |
-
-The last row is Veyl's main feature, so a **computer is required** to get it. You need it only **once**, for about two minutes.
-
-### Step 1: install the APK
-
-Download `Veyl-<version>.apk` from **[Releases](https://github.com/spido07/Veyl/releases/latest)** on your phone and open it (allow "Install unknown apps" for your browser or file manager when asked). Installing a new version **over** the old one keeps your settings and permissions. If you uninstall first, repeat step 2.
-
-### Step 2: one-time setup from a computer
-
-1. On the phone: turn on **Developer options** (Settings › About phone › tap *Build number* 7 times), then turn on **USB debugging**.
-2. Connect the phone to the computer with a USB cable and allow the debugging prompt on the phone.
-3. On the computer, install [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (`adb`) and run this one command (works in PowerShell, cmd and Unix shells):
+1. Download `Veyl-<version>.apk` from **[Releases](https://github.com/spido07/Veyl/releases/latest)** to the computer.
+2. On the phone: turn on **Developer options** (Settings › About phone › tap *Build number* 7 times), then turn on **USB debugging**.
+3. Connect the phone with a USB cable and allow the debugging prompt on the phone.
+4. Install [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) on the computer, then run these two commands (they work in PowerShell, cmd and Unix shells):
 
 ```sh
+adb install Veyl-1.4.apk
 adb shell "pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS"
 ```
 
-4. **You can now turn USB debugging and Developer options off again.** They are only needed while running the command; the permissions stay until you uninstall Veyl.
+5. **You can now turn USB debugging and Developer options off again.** They are only needed while running the commands; the permissions stay until Veyl is uninstalled.
+6. Open Veyl. In its **Settings** tab, allow notifications, Do Not Disturb access, and *Never sleeping* (Samsung otherwise delays background checks). Four green ticks under *Setup* means everything is ready.
 
-### Step 3: allow the rest in the app
-
-In the app's **Settings** tab, allow notifications, Do Not Disturb access, and *Never sleeping* (Samsung otherwise delays background checks). Four green ticks under *Setup* means everything is ready.
+Updating: install the new APK **over** the old one (`adb install -r Veyl-<version>.apk`); settings, history and permissions are kept. If you uninstall Veyl, run the `pm grant` command again after reinstalling.
 
 ## Build
 

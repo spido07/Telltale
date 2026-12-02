@@ -25,10 +25,24 @@ object Checks {
     fun runOnce(ctx: Context): CheckResult = synchronized(lock) {
         val app = ctx.applicationContext
         val collector = Collector(app)
-        val result = CheckRunner(VeylDb.get(app), collector, System::currentTimeMillis).run()
-        Alerter(app).onCheck(result, collector.battery())
+        val db = VeylDb.get(app)
+        val result = CheckRunner(db, collector, System::currentTimeMillis).run()
+        val battery = collector.battery()
+        Alerter(app).onCheck(result, battery)
+        runCatching { updateHealth(db, collector, battery.level) }
         result
     }
+
+    /** Keeps a smoothed full-charge capacity (mAh) and the design capacity for the Battery Health screen. */
+    private fun updateHealth(db: VeylDb, collector: Collector, level: Int) {
+        if (db.getLong(DESIGN_MAH) == null) collector.designCapacityMah()?.let { db.putLong(DESIGN_MAH, it.toLong()) }
+        val full = app.veyl.core.HealthMath.fullCapacityMah(collector.chargeCounterUah(), level) ?: return
+        val prev = db.getLong(FULL_MAH_X10)?.let { it / 10.0 }
+        db.putLong(FULL_MAH_X10, (app.veyl.core.HealthMath.smooth(prev, full) * 10).toLong())
+    }
+
+    const val DESIGN_MAH = "design_mah"
+    const val FULL_MAH_X10 = "full_mah_x10"
 }
 
 object Scheduler {

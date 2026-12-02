@@ -47,8 +47,7 @@ import app.veyl.ui.components.SectionLabel
 import app.veyl.ui.theme.Sev
 
 /** One adb call; works the same in Windows PowerShell, cmd and macOS/Linux shells. */
-private const val ADB_GRANT = "adb shell \"pm grant app.veyl android.permission.DUMP; pm grant app.veyl android.permission.GET_APP_OPS_STATS; " +
-    "pm grant app.veyl android.permission.INTERACT_ACROSS_USERS; pm grant app.veyl android.permission.PACKAGE_USAGE_STATS\""
+private const val ADB_GRANT = "adb shell \"pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS\""
 
 @SuppressLint("BatteryLife")
 @Composable

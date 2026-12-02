@@ -1,11 +1,9 @@
 package app.veyl.work
 
 import app.veyl.core.AccessRecord
-import app.veyl.core.AppOpsParser
 import app.veyl.core.AppSnapshot
 import app.veyl.core.BatterySample
 import app.veyl.core.Event
-import app.veyl.core.ParseResult
 import app.veyl.core.Rules
 import app.veyl.core.Severity
 import app.veyl.core.SnapshotDiff
@@ -25,7 +23,8 @@ interface EventStore {
 
 interface Source {
     fun snapshot(): Map<String, AppSnapshot>
-    fun appOpsText(): String?
+    /** Last access per app and op from Android's app-ops service (binder call, no dumpsys); null if unreadable. */
+    fun accessRecords(): List<AccessRecord>?
     fun grants(): Grants
     fun battery(): BatterySample
     fun labelOf(pkg: String): String
@@ -33,8 +32,9 @@ interface Source {
     fun isSystem(pkg: String): Boolean
 }
 
-data class Grants(val dump: Boolean, val appOps: Boolean, val acrossUsers: Boolean, val usageStats: Boolean = true) {
-    val accessHistory get() = dump && appOps && acrossUsers && usageStats
+/** Developer permissions granted once over adb: GET_APP_OPS_STATS (access history) and BATTERY_STATS (battery usage). */
+data class Grants(val appOps: Boolean, val batteryStats: Boolean) {
+    val accessHistory get() = appOps
 }
 
 /** [freshAlerts] = new Alert events that happened since the previous check; these make noise. First run: none. */
@@ -75,18 +75,17 @@ class CheckRunner(
     }
 
     private fun accessEvents(now: Long, floor: Long): List<Event> {
-        val text = source.appOpsText()
-        val parsed = if (text == null) ParseResult.Failed("no output") else AppOpsParser.parse(text, zone)
-        return when (parsed) {
-            is ParseResult.Failed -> {
-                val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-                listOf(Event(now, Severity.NORMAL, "read_error", null, "Couldn't read access history",
-                    "Android's access record could not be read (${parsed.reason}). App and permission changes are still tracked.",
-                    "read_error:$day"))
-            }
-            is ParseResult.Ok -> Rules.accessEvents(parsed.value.filter { it.timeMillis >= floor && it.timeMillis <= now + 60_000 },
-                source::labelOf, source::isSystem)
+        val records = source.accessRecords()
+        // A real phone always has some access history: an empty answer is a failed read, never "nothing happened".
+        if (records.isNullOrEmpty()) {
+            val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            val reason = if (records == null) "the app-ops service did not answer" else "it returned no records"
+            return listOf(Event(now, Severity.NORMAL, "read_error", null, "Couldn't read access history",
+                "Android's access record could not be read ($reason). App and permission changes are still tracked.",
+                "read_error:$day"))
         }
+        return Rules.accessEvents(records.filter { it.timeMillis >= floor && it.timeMillis <= now + 60_000 },
+            source::labelOf, source::isSystem)
     }
 
     companion object {

@@ -2,6 +2,7 @@ package app.veyl.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,7 @@ import java.util.Locale
 private fun dur(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60} h ${m % 60} m" else "$m min" }
 
 @Composable
-fun BatteryScreen(s: VeylState) {
+fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
     val b = s.battery
     val now = System.currentTimeMillis()
     val day = s.samples.filter { it.time >= now - 86_400_000L }
@@ -71,9 +72,9 @@ fun BatteryScreen(s: VeylState) {
                 Spacer(Modifier.size(16.dp))
                 Column {
                     val clock = SimpleDateFormat("h:mm a", Locale.getDefault())
-                    Text(if (b.plugged) "FULL IN" else "CHARGE BY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (b.plugged) (if (s.chargeLeftMs != null) "FULL IN" else "STATUS") else "CHARGE BY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(when {
-                        b.plugged -> s.chargeLeftMs?.let { dur(it) } ?: "—"
+                        b.plugged -> s.chargeLeftMs?.let { dur(it) } ?: "Charging"
                         by != null -> clock.format(Date(by))
                         else -> "Learning…"
                     }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
@@ -87,17 +88,16 @@ fun BatteryScreen(s: VeylState) {
             }
         }
         item {
-            val h = s.health
             val tiles = listOf(
                 Tile(Icons.Rounded.Thermostat, "Temperature", "%.1f".format(b.tempC), "°C", ChargeEstimator.tempLabel(b.tempC),
                     when (ChargeEstimator.tempLabel(b.tempC)) { "Hot" -> Sev.red; "Warm" -> Sev.amber; else -> Sev.green }),
-                Tile(Icons.Rounded.Favorite, "Health", h?.healthPercent?.toString() ?: "—", if (h?.healthPercent != null) "%" else "",
-                    h?.firstUseDate?.let { "since " + it.format(DateTimeFormatter.ofPattern("MMM yyyy")) } ?: "needs setup",
-                    when { (h?.healthPercent ?: 100) >= 90 -> Sev.green; (h?.healthPercent ?: 100) >= 80 -> Sev.amber; else -> Sev.red }),
+                Tile(Icons.Rounded.Favorite, "Health", s.batteryHealth?.maxCapacity?.toString() ?: "—", if (s.batteryHealth?.maxCapacity != null) "%" else "",
+                    "Battery Health ›", when { (s.batteryHealth?.maxCapacity ?: 100) >= 90 -> Sev.green; (s.batteryHealth?.maxCapacity ?: 100) >= 80 -> Sev.amber; else -> Sev.red },
+                    onClick = openHealth),
                 Tile(Icons.Rounded.Bolt, "Voltage", s.voltage?.let { "%.2f".format(it) } ?: "—", "V", if (b.plugged) "plugged in" else "on battery",
                     MaterialTheme.colorScheme.onSurfaceVariant),
-                Tile(Icons.Rounded.Whatshot, "Hottest ever", h?.maxTempC?.let { "%.1f".format(it) } ?: "—", if (h?.maxTempC != null) "°C" else "",
-                    "recorded by the phone", if ((h?.maxTempC ?: 0.0) > 45) Sev.red else MaterialTheme.colorScheme.onSurfaceVariant),
+                Tile(Icons.Rounded.Whatshot, "Hottest seen", s.allSamples.maxOfOrNull { it.tempC }?.let { "%.1f".format(it) } ?: "—", "°C",
+                    "recorded by Veyl", if ((s.allSamples.maxOfOrNull { it.tempC } ?: 0.0) > 42) Sev.red else MaterialTheme.colorScheme.onSurfaceVariant),
             )
             Column(Modifier.padding(top = 10.dp)) {
                 tiles.chunked(2).forEach { row ->
@@ -137,11 +137,12 @@ fun BatteryScreen(s: VeylState) {
     }
 }
 
-private data class Tile(val icon: ImageVector, val key: String, val value: String, val unit: String, val tag: String, val tagColor: Color)
+private data class Tile(val icon: ImageVector, val key: String, val value: String, val unit: String, val tag: String, val tagColor: Color, val onClick: (() -> Unit)? = null)
 
 @Composable
 private fun TileView(t: Tile, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(13.dp)) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+        .then(if (t.onClick != null) Modifier.clickable { t.onClick.invoke() } else Modifier).padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(t.icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(" ${t.key}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

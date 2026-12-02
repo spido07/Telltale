@@ -7,7 +7,7 @@ A modern, on-device privacy timeline for Android. Veyl shows, in plain English, 
 - **Special access** switched on or off: Accessibility, Device admin, Notification access, All-files access, Usage access, Install unknown apps, Display over other apps
 - **Private data use**: when an app used your photos, camera, microphone, location, SMS, contacts, call log or clipboard, and whether it was **open or in the background**
 
-It also has a **Battery** tab: charge level, temperature, health, a "Charge by" estimate learned from your own usage, and how far to charge.
+It also has a **Battery** tab with an iPhone-style **Battery Health** screen (maximum capacity, peak performance, cycles): charge level, temperature, health, a "Charge by" estimate learned from your own usage, and how far to charge.
 
 Background use of sensitive data by an installed app raises an **Alert**: a notification plus a warning sound on the alarm stream (it plays even on Silent, unless you switch on *Respect silent mode*). Five synthesised warning tones are included.
 
@@ -23,8 +23,10 @@ Background use of sensitive data by an installed app raises an **Alert**: a noti
 Every ~15 minutes (JobScheduler; an optional Fast mode checks every ~2 minutes while the screen is on) Veyl:
 
 1. snapshots every installed app (version, installer, granted permissions, special access) and diffs it against the previous snapshot;
-2. reads Android's own app-ops access record (`dumpsys appops`) for new access timestamps, so nothing is missed between checks;
+2. asks Android's app-ops service (over binder) for the last foreground and background access of each sensitive data type, so nothing is missed between checks;
 3. stores new events, and alerts only for events that happened since the previous check.
+
+**Veyl never runs `dumpsys` or any shell command.** `dumpsys` writes its output while holding a global system lock; if the reading app is frozen or killed mid-dump, `system_server` hangs and the watchdog restarts the framework. Everything is read through binder APIs instead, and a unit test (`NoDumpsysTest`) fails the build if process or `dumpsys` calls ever come back.
 
 Built-in system apps' background access is logged as *Normal* to avoid alert fatigue.
 
@@ -39,7 +41,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 Grant the developer permissions once (needed for the access history; everything else works without them). One `adb` call, works in PowerShell, cmd and Unix shells:
 
 ```sh
-adb shell "pm grant app.veyl android.permission.DUMP; pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.INTERACT_ACROSS_USERS; pm grant app.veyl android.permission.PACKAGE_USAGE_STATS"
+adb shell "pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS"
 ```
 
 USB debugging does not need to stay on afterwards. In the app's **Settings** tab, also allow notifications, Do Not Disturb access, and *Never sleeping* (Samsung otherwise delays background checks).
@@ -55,7 +57,7 @@ sdk.dir=/path/to/Android/sdk
 Then:
 
 ```sh
-./gradlew :app:testDebugUnitTest   # 65 JVM unit tests
+./gradlew :app:testDebugUnitTest   # JVM unit tests
 ./gradlew :app:assembleDebug
 ```
 

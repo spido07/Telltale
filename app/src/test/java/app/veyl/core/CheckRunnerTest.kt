@@ -25,12 +25,12 @@ class FakeStore : EventStore {
     }
 }
 
-class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: String? = null, var grants: Grants = Grants(true, true, true),
+class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: List<AccessRecord>? = emptyList(), var grants: Grants = Grants(appOps = true, batteryStats = true),
                  val system: Set<String> = emptySet()) : Source {
     override fun isSystem(pkg: String) = pkg in system
     override fun snapshot() = apps
     var throwOnOps = false
-    override fun appOpsText(): String? { if (throwOnOps) throw RuntimeException("process killed"); return ops }
+    override fun accessRecords(): List<AccessRecord>? { if (throwOnOps) throw RuntimeException("process killed"); return ops }
     override fun grants() = grants
     override fun battery() = BatterySample(0, 80, false, 30.0)
     override fun labelOf(pkg: String) = pkg
@@ -40,13 +40,11 @@ class CheckRunnerTest {
     private val day = 86_400_000L
     private val now = 1_796_200_000_000L // 2026-12-02 ~13:16 IST
     private val ist = ZoneId.of("Asia/Kolkata")
-    private fun opsText(vararg lines: Pair<String, String>) = buildString {
-        for ((pkg, access) in lines) append("    Package $pkg:\n      CAMERA (allow): \n        null=[\n          $access\n        ]\n")
-    }
-    private val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
-    private fun accessAt(ms: Long) = "Access: [bg-s] " + java.time.Instant.ofEpochMilli(ms).atZone(ist).format(fmt) + " (-1h)"
+    // Background camera use by each app at the given time, as Android's app-ops API reports it.
+    private fun opsText(vararg lines: Pair<String, Long>) = lines.map { (pkg, t) -> AccessRecord(pkg, "CAMERA", AccessState.BACKGROUND, t, false) }
+    private fun accessAt(ms: Long) = ms
 
-    private fun runner(store: FakeStore, src: FakeSource, at: Long = now) = CheckRunner(store, src, { at }, ist)
+    private fun runner(store: FakeStore, src: FakeSource, at: Long = now) = CheckRunner(store, src, { at })
 
     @Test fun sameAccessTwiceNoDuplicate() {
         val store = FakeStore()
@@ -59,7 +57,7 @@ class CheckRunnerTest {
 
     @Test fun missingGrantsSkipsAccessButTracksApps() {
         val store = FakeStore()
-        val src = FakeSource(ops = opsText("a.b" to accessAt(now - 3_600_000)), grants = Grants(false, false, false))
+        val src = FakeSource(ops = opsText("a.b" to accessAt(now - 3_600_000)), grants = Grants(appOps = false, batteryStats = false))
         runner(store, src).run()
         src.apps = mapOf("x" to AppSnapshot("x", "X", "1", 1, "com.android.vending", emptySet(), emptySet()))
         val r = runner(store, src, now + 900_000).run()
@@ -67,9 +65,9 @@ class CheckRunnerTest {
         assertEquals("install", r.newEvents[0].kind)
     }
 
-    @Test fun parseFailureLogsOncePerDay() {
+    @Test fun readFailureLogsOncePerDay() {
         val store = FakeStore()
-        val src = FakeSource(ops = "garbage\nmore garbage")
+        val src = FakeSource(ops = null)
         runner(store, src).run()
         runner(store, src, now + 900_000).run()
         assertEquals(1, store.events.values.count { it.kind == "read_error" })
@@ -147,5 +145,14 @@ class CheckRunnerTest {
         store.events["old"] = Event(now - 91 * day, Severity.NORMAL, "x", null, "old", "", "old")
         runner(store, FakeSource()).run()
         assertTrue("old" !in store.events)
+    }
+}
+
+class CheckRunnerEmptyTest {
+    @Test fun emptyAccessListIsReadError() {
+        // A real phone always has some access history; an empty answer means the read failed.
+        val store = FakeStore()
+        CheckRunner(store, FakeSource(ops = emptyList()), { 1_796_200_000_000L }).run()
+        assertEquals(1, store.events.values.count { it.kind == "read_error" })
     }
 }

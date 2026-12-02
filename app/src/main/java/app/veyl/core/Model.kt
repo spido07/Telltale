@@ -1,7 +1,5 @@
 package app.veyl.core
 
-import java.time.LocalDate
-
 enum class Severity { ALERT, NOTICE, NORMAL }
 
 /** top* -> OPEN; fg*, fgsvc* -> FOREGROUND_SERVICE; bg*, cch* -> BACKGROUND. */
@@ -13,17 +11,6 @@ data class AccessRecord(
     val state: AccessState,
     val timeMillis: Long,
     val viaProxy: Boolean,
-)
-
-sealed interface ParseResult<out T> {
-    data class Ok<T>(val value: T) : ParseResult<T>
-    data class Failed(val reason: String) : ParseResult<Nothing>
-}
-
-data class BatteryHealth(
-    val healthPercent: Int?,
-    val firstUseDate: LocalDate?,
-    val maxTempC: Double?,
 )
 
 data class AppSnapshot(

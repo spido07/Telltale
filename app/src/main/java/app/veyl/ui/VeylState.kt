@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.veyl.alert.Alerter
 import app.veyl.core.AppSnapshot
-import app.veyl.core.BatteryHealth
 import app.veyl.core.BatterySample
 import app.veyl.core.Event
 import app.veyl.data.VeylDb
@@ -35,9 +34,8 @@ class VeylState(private val ctx: Context) {
     var battery by mutableStateOf<BatterySample?>(null)
     var voltage by mutableStateOf<Double?>(null)
     var chargeLeftMs by mutableStateOf<Long?>(null)
-    var health by mutableStateOf<BatteryHealth?>(null)
     var topApps by mutableStateOf(emptyList<Pair<String, Double>>())
-    var grants by mutableStateOf(Grants(false, false, false))
+    var grants by mutableStateOf(Grants(appOps = false, batteryStats = false))
     var notificationsOn by mutableStateOf(false)
     var dndAccess by mutableStateOf(false)
     var neverSleeping by mutableStateOf(false)
@@ -47,6 +45,14 @@ class VeylState(private val ctx: Context) {
     var loaded by mutableStateOf(false)
 
     var sound by mutableStateOf(app.veyl.alert.WarningSound.PULSE)
+    var batteryHealth by mutableStateOf<HealthInfo?>(null)
+    var allSamples by mutableStateOf(emptyList<BatterySample>())
+
+    /** What the Battery Health screen shows. Fields are null when the phone does not expose them. */
+    data class HealthInfo(
+        val maxCapacity: Int?, val fullMah: Int?, val designMah: Int?, val condition: String,
+        val androidCycles: Int?,
+    )
 
     fun refresh(runCheck: Boolean = false) {
         if (runCheck) checking = true
@@ -66,8 +72,7 @@ class VeylState(private val ctx: Context) {
             val v = collector.voltage()
             val left = if (b.plugged) collector.chargeTimeRemainingMs() else null
             val g = collector.grants()
-            val h = if (g.dump) collector.health() else null
-            val top = if (g.dump) runCatching { collector.topBatteryApps() }.getOrDefault(emptyList()) else emptyList()
+            val top = if (g.batteryStats) runCatching { collector.topBatteryApps() }.getOrDefault(emptyList()) else emptyList()
             val alerter = Alerter(ctx)
             val notif = ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
             val dnd = alerter.dndAccessGranted()
@@ -75,9 +80,17 @@ class VeylState(private val ctx: Context) {
             val fast = db.getFlag(VeylDb.FAST_MODE, false)
             val silent = db.getFlag(VeylDb.RESPECT_SILENT, false)
             val snd = alerter.selectedSound()
+            val all = db.batterySamples(0)
+            val design = db.getLong(Checks.DESIGN_MAH)?.toInt() ?: collector.designCapacityMah()
+            // Smoothed value from background checks; fall back to a live reading on first open.
+            val full = db.getLong(Checks.FULL_MAH_X10)?.let { (it / 10.0).toInt() }
+                ?: app.veyl.core.HealthMath.fullCapacityMah(collector.chargeCounterUah(), b.level)
+            val (cond, cyc) = collector.conditionAndCycles()
+            val hi = HealthInfo(app.veyl.core.HealthMath.maxCapacityPercent(full, design), full, design, cond, cyc)
             main.post {
+                batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
-                grants = g; health = h; topApps = top; notificationsOn = notif; dndAccess = dnd
+                grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
                 neverSleeping = sleep; fastMode = fast; respectSilent = silent; sound = snd; checking = false; loaded = true
             }
         }

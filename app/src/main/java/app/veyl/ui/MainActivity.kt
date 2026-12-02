@@ -40,6 +40,8 @@ import app.veyl.alert.Alerter
 import app.veyl.ui.theme.VeylTheme
 import app.veyl.work.Scheduler
 
+private const val HEALTH = "#battery-health"
+
 class MainActivity : ComponentActivity() {
     private lateinit var state: VeylState
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { state.refresh() }
@@ -90,10 +92,11 @@ class MainActivity : ComponentActivity() {
                         val open = { p: String -> detail = p }
                         Crossfade(targetState = detail to tab, animationSpec = tween(220), label = "screens") { (d, t) ->
                             when {
+                                d == HEALTH -> HealthScreen(state) { detail = null }
                                 d != null -> AppDetailScreen(state, d) { detail = null }
                                 t == 0 -> TimelineScreen(state, openBattery = { tab = 2 }, openApp = open)
                                 t == 1 -> AppsScreen(state, open)
-                                t == 2 -> BatteryScreen(state)
+                                t == 2 -> BatteryScreen(state, openHealth = { detail = HEALTH })
                                 else -> SettingsScreen(state, ask)
                             }
                         }

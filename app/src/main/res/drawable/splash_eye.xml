@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch animation: ring sweeps in, the eye opens, the pupil pulses. Max 1 s (Android splash limit). -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:name="ring"
+                android:pathData="M54,26 A28,28 0 1,1 53.99,26"
+                android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000"
+                android:trimPathEnd="0">
+                <aapt:attr name="android:strokeColor">
+                    <gradient android:type="sweep" android:centerX="54" android:centerY="54"
+                        android:startColor="#8B9CFF" android:centerColor="#C3A6FF" android:endColor="#5CD6FF" />
+                </aapt:attr>
+            </path>
+            <group android:name="eye" android:pivotX="54" android:pivotY="54" android:scaleY="0.05">
+                <path android:fillColor="#8B9CFF"
+                    android:pathData="M54,40C44,40 37.5,49 34,54C37.5,59 44,68 54,68C64,68 70.5,59 74,54C70.5,49 64,40 54,40Z" />
+                <path android:fillColor="#0C0D12" android:pathData="M54,54m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+            </group>
+            <group android:name="pupil" android:pivotX="54" android:pivotY="54" android:scaleX="0" android:scaleY="0">
+                <path android:fillColor="#C3A6FF" android:pathData="M54,54m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0" />
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="ring">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                android:duration="700" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="eye">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleY" android:valueFrom="0.05" android:valueTo="1"
+                android:startOffset="150" android:duration="450" android:interpolator="@android:interpolator/overshoot" />
+        </aapt:attr>
+    </target>
+    <target android:name="pupil">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1.35"
+                    android:startOffset="450" android:duration="250" android:interpolator="@android:interpolator/decelerate_cubic" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1.35"
+                    android:startOffset="450" android:duration="250" android:interpolator="@android:interpolator/decelerate_cubic" />
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="1.35" android:valueTo="1"
+                    android:startOffset="700" android:duration="200" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="1.35" android:valueTo="1"
+                    android:startOffset="700" android:duration="200" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -1,0 +1,9 @@
+Statistics since last charge:
+  Estimated power use (mAh):
+    Capacity: 4000, Rated: 3900, Typical: 4000, Computed drain: 500, actual drain: 500
+    Global
+    screen: 120 apps: 120
+  UID 1000: 150 bg: 150
+  UID u0a210: 120 fg: 10.0 (1h 2m 3s 0ms) bg: 2.00 (3h 0m 0s 0ms)
+  UID 0: 60
+  UID u0a205: 40.5 fg: 5.00 (10m 0s 0ms)

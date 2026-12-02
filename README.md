@@ -2,6 +2,8 @@
 
 **[⬇ Download the latest APK](https://github.com/spido07/Veyl/releases/latest)** · Android 13+ · developed by [spido07](https://github.com/spido07)
 
+> **A computer (PC, Mac or Linux) is required for the full setup.** Installing the APK on the phone is enough for the battery features, but the privacy timeline (which app used your photos, microphone, camera, SMS, contacts or location in the background) needs a one-time setup from a computer over USB. See [Install](#install). Without it, Veyl cannot see other apps' data use, and Android gives apps no way to grant that permission to themselves.
+
 A modern, on-device privacy timeline for Android. Veyl shows, in plain English, every change on your phone:
 
 - **Apps** installed, updated or uninstalled (and whether they came from outside the Play Store / Galaxy Store)
@@ -38,19 +40,36 @@ Built-in system apps' background access is logged as *Normal* to avoid alert fat
 
 ## Install
 
-Download `Veyl-<version>.apk` from **[Releases](https://github.com/spido07/Veyl/releases/latest)** and open it on your phone (allow "Install unknown apps" for your browser or file manager when asked). Or, with a PC:
+### What you need
 
-```sh
-adb install Veyl-1.4.apk
-```
+| | Without a computer | With a computer (full setup) |
+|---|---|---|
+| Install the APK on the phone | yes | yes |
+| Battery tab, Battery Health, Night Guard, Heat Detective, Life Score | yes | yes |
+| App installs, updates and permission changes | yes | yes |
+| **Which app used photos, mic, camera, SMS, contacts, location in the background** | **no** | **yes** |
 
-Grant the developer permissions once (needed for the access history; everything else works without them). One `adb` call, works in PowerShell, cmd and Unix shells:
+The last row is Veyl's main feature, so a **computer is required** to get it. You need it only **once**, for about two minutes.
+
+### Step 1: install the APK
+
+Download `Veyl-<version>.apk` from **[Releases](https://github.com/spido07/Veyl/releases/latest)** on your phone and open it (allow "Install unknown apps" for your browser or file manager when asked). Installing a new version **over** the old one keeps your settings and permissions. If you uninstall first, repeat step 2.
+
+### Step 2: one-time setup from a computer
+
+1. On the phone: turn on **Developer options** (Settings › About phone › tap *Build number* 7 times), then turn on **USB debugging**.
+2. Connect the phone to the computer with a USB cable and allow the debugging prompt on the phone.
+3. On the computer, install [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (`adb`) and run this one command (works in PowerShell, cmd and Unix shells):
 
 ```sh
 adb shell "pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS"
 ```
 
-USB debugging does not need to stay on afterwards. In the app's **Settings** tab, also allow notifications, Do Not Disturb access, and *Never sleeping* (Samsung otherwise delays background checks).
+4. **You can now turn USB debugging and Developer options off again.** They are only needed while running the command; the permissions stay until you uninstall Veyl.
+
+### Step 3: allow the rest in the app
+
+In the app's **Settings** tab, allow notifications, Do Not Disturb access, and *Never sleeping* (Samsung otherwise delays background checks). Four green ticks under *Setup* means everything is ready.
 
 ## Build
 

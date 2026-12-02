@@ -63,7 +63,7 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
         item {
             Group {
                 Check("Access history", if (s.grants.accessHistory) "On — Veyl can see background use of photos, mic, camera…"
-                    else "Off. Connect the phone to a PC once and run the command below.", s.grants.accessHistory) {
+                    else "Off. A computer is required, once: connect the phone by USB and run the command below. Tap to copy it.", s.grants.accessHistory) {
                     val cm = ctx.getSystemService(ClipboardManager::class.java)
                     cm.setPrimaryClip(ClipData.newPlainText("adb", ADB_GRANT))
                     Toast.makeText(ctx, "ADB command copied", Toast.LENGTH_SHORT).show()

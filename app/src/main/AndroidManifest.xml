@@ -31,6 +31,8 @@
         <service android:name=".work.FastModeService" android:foregroundServiceType="specialUse" android:exported="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="On-device privacy monitor: checks app permission and data-access changes every 2 minutes at the user's request" />
         </service>
+        <receiver android:name=".alert.MuteReceiver" android:exported="false" />
+        <receiver android:name=".alert.BackupAlarmReceiver" android:exported="false" />
         <receiver android:name=".work.BootReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

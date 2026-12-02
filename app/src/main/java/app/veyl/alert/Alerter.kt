@@ -30,34 +30,48 @@ class Alerter(private val ctx: Context) {
 
     /** Posts notifications and plays the sound for one check. Blocks until the sound has finished. */
     fun onCheck(result: CheckResult, battery: BatterySample) {
-        val alerts = result.freshAlerts
+        val settings = NotifySettings(ctx)
+        val prefs = settings.load()
+        val now = java.time.LocalTime.now()
+        // Only important, switched-on, unmuted alerts, once per app and category per day.
+        val decision = NotifyFilter.select(result.freshAlerts, prefs, settings.notifiedToday(), now.hour * 60 + now.minute)
+        settings.addNotified(decision.newlyNotified)
+        val alerts = decision.notify
         if (alerts.isNotEmpty()) {
+            val id = 1000 + ((System.currentTimeMillis() / 1000) % 100_000).toInt()
             val title = if (alerts.size == 1) alerts[0].title else "${alerts.size} privacy alerts"
             val style = Notification.InboxStyle().also { s -> alerts.take(6).forEach { s.addLine(it.title) } }
             // The lock screen shows only a generic line; details appear after unlocking.
             val public = Notification.Builder(ctx, CH_ALERTS).setSmallIcon(R.drawable.ic_stat_veyl)
                 .setContentTitle(if (alerts.size == 1) "Privacy alert" else "${alerts.size} privacy alerts")
                 .setContentText("Unlock to see which app").build()
-            nm.notify(1000 + ((System.currentTimeMillis() / 1000) % 100_000).toInt(), Notification.Builder(ctx, CH_ALERTS)
+            val builder = Notification.Builder(ctx, CH_ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_veyl).setContentTitle(title)
                 .setContentText(if (alerts.size == 1) "Tap to see details" else alerts.first().title)
                 .setStyle(style).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setPublicVersion(public).setContentIntent(openApp()).setAutoCancel(true).build())
+                .setPublicVersion(public).setContentIntent(openApp()).setAutoCancel(true)
+            // One tap stops alerts from an app the user already trusts.
+            alerts.mapNotNull { it.pkg }.distinct().singleOrNull()?.let { pkg ->
+                val mute = Intent(ctx, MuteReceiver::class.java).putExtra(MuteReceiver.EXTRA_PKG, pkg).putExtra(MuteReceiver.EXTRA_ID, id)
+                val pi = PendingIntent.getBroadcast(ctx, id, mute, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                builder.addAction(Notification.Action.Builder(null, "Mute this app", pi).build())
+            }
+            nm.notify(id, builder.build())
+            if (decision.sound) SoundGate(play = { playWarning(selectedSound()) }, buzz = { vibrate() })
+                .onCheck(alerts.size, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())
         }
-        SoundGate(play = { playWarning(selectedSound()) }, buzz = { vibrate() })
-            .onCheck(alerts.size, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())
-        batteryNotices(battery)
+        batteryNotices(battery, prefs)
     }
 
-    private fun batteryNotices(b: BatterySample) {
+    private fun batteryNotices(b: BatterySample, prefs: NotifyPrefs) {
         val now = System.currentTimeMillis()
         val heatAt = db.getLong("heat_notified_at") ?: 0
-        if (AlertPolicy.heatNotice(b.tempC, now - heatAt < 3_600_000)) {
+        if (NotifyCategory.HEAT in prefs.enabled && AlertPolicy.heatNotice(b.tempC, now - heatAt < 3_600_000)) {
             notice(2, "Battery is hot: %.1f °C".format(b.tempC), "Unplug the charger and close heavy apps until it cools down.")
             db.putLong("heat_notified_at", now)
         }
         if (!b.plugged) db.putLong("unplug_notified", 0)
-        if (AlertPolicy.unplugNotice(b.level, b.plugged, db.getLong("unplug_notified") == 1L)) {
+        if (NotifyCategory.UNPLUG in prefs.enabled && AlertPolicy.unplugNotice(b.level, b.plugged, db.getLong("unplug_notified") == 1L)) {
             notice(3, "Battery at ${b.level}% — unplug now", "Stopping at 80% slows battery wear. Turn on Battery protection to do this automatically.")
             db.putLong("unplug_notified", 1)
         }

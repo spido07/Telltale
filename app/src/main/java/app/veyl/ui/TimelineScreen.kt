@@ -98,6 +98,24 @@ fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> U
             val state = if (!s.loaded) null else HeroState.of(alerts, s.grants.accessHistory, todayEvents.any { it.kind == "read_error" })
             Hero(s, alerts, state, openBattery)
         }
+        if (s.loaded && !s.neverSleeping) item {
+            // Without this exemption Samsung pauses the 15-minute check, so alerts only arrive when Veyl is opened.
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(22.dp)).background(Sev.amberBg)
+                .clickable {
+                    runCatching {
+                        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Alerts may be delayed", style = MaterialTheme.typography.titleSmall, color = Sev.amber)
+                    Text("Samsung is pausing Veyl's background checks. Tap and choose Allow so alerts arrive without opening the app.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(" ›", style = MaterialTheme.typography.titleLarge, color = Sev.amber)
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat(todayEvents.count { it.kind in setOf("install", "update", "uninstall") }.toString(), "apps changed", Modifier.weight(1f))

@@ -46,6 +46,9 @@ class VeylState(private val ctx: Context) {
 
     var sound by mutableStateOf(app.veyl.alert.WarningSound.PULSE)
     var batteryHealth by mutableStateOf<HealthInfo?>(null)
+    var notifyPrefs by mutableStateOf(app.veyl.alert.NotifyPrefs())
+    var lastCheck by mutableStateOf<Long?>(null)
+    private val notify = app.veyl.alert.NotifySettings(ctx)
     var allSamples by mutableStateOf(emptyList<BatterySample>())
 
     /** What the Battery Health screen shows. Fields are null when the phone does not expose them. */
@@ -87,7 +90,10 @@ class VeylState(private val ctx: Context) {
                 ?: app.veyl.core.HealthMath.fullCapacityMah(collector.chargeCounterUah(), b.level)
             val (cond, cyc) = collector.conditionAndCycles()
             val hi = HealthInfo(app.veyl.core.HealthMath.maxCapacityPercent(full, design), full, design, cond, cyc)
+            val np = notify.load()
+            val lc = db.getLong(app.veyl.work.CheckRunner.LAST_CHECK)
             main.post {
+                notifyPrefs = np; lastCheck = lc
                 batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
                 grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
@@ -111,6 +117,15 @@ class VeylState(private val ctx: Context) {
 
     fun changeRespectSilent(on: Boolean) { respectSilent = on; io.execute { db.setFlag(VeylDb.RESPECT_SILENT, on) } }
     fun setFast(on: Boolean) { fastMode = on; app.veyl.work.Scheduler.setFastMode(ctx, on) }
+    private fun updatePrefs(f: (app.veyl.alert.NotifyPrefs) -> app.veyl.alert.NotifyPrefs) {
+        notifyPrefs = f(notifyPrefs); val p = notifyPrefs; io.execute { notify.save(p) }
+    }
+    fun setCategory(c: app.veyl.alert.NotifyCategory, on: Boolean) = updatePrefs { it.copy(enabled = if (on) it.enabled + c else it.enabled - c) }
+    fun unmute(pkg: String) = updatePrefs { it.copy(mutedApps = it.mutedApps - pkg) }
+    fun setQuiet(enabled: Boolean? = null, start: Int? = null, end: Int? = null) = updatePrefs {
+        it.copy(quietEnabled = enabled ?: it.quietEnabled, quietStart = start ?: it.quietStart, quietEnd = end ?: it.quietEnd)
+    }
+
     fun testSound() = Alerter(ctx).testSound(sound)
     fun chooseSound(s: app.veyl.alert.WarningSound) {
         sound = s

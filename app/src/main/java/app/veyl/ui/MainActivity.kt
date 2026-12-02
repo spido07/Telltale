@@ -41,6 +41,7 @@ import app.veyl.ui.theme.VeylTheme
 import app.veyl.work.Scheduler
 
 private const val HEALTH = "#battery-health"
+private const val NOTIFY = "#notifications"
 
 class MainActivity : ComponentActivity() {
     private lateinit var state: VeylState
@@ -93,11 +94,12 @@ class MainActivity : ComponentActivity() {
                         Crossfade(targetState = detail to tab, animationSpec = tween(220), label = "screens") { (d, t) ->
                             when {
                                 d == HEALTH -> HealthScreen(state) { detail = null }
+                                d == NOTIFY -> NotificationSettingsScreen(state) { detail = null }
                                 d != null -> AppDetailScreen(state, d) { detail = null }
                                 t == 0 -> TimelineScreen(state, openBattery = { tab = 2 }, openApp = open)
                                 t == 1 -> AppsScreen(state, open)
                                 t == 2 -> BatteryScreen(state, openHealth = { detail = HEALTH })
-                                else -> SettingsScreen(state, ask)
+                                else -> SettingsScreen(state, ask, openNotifications = { detail = NOTIFY })
                             }
                         }
                     }

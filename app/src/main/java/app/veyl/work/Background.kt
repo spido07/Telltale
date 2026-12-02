@@ -50,6 +50,7 @@ object Scheduler {
     private const val PERIOD_MS = 15 * 60_000L
 
     fun ensureScheduled(ctx: Context) {
+        app.veyl.alert.BackupAlarmReceiver.schedule(ctx)
         val js = ctx.getSystemService(JobScheduler::class.java)
         if (js.getPendingJob(JOB_ID) != null) return
         js.schedule(JobInfo.Builder(JOB_ID, ComponentName(ctx, CheckJobService::class.java))

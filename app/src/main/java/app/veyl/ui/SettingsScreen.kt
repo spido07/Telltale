@@ -51,7 +51,7 @@ private const val ADB_GRANT = "adb shell \"pm grant app.veyl android.permission.
 
 @SuppressLint("BatteryLife")
 @Composable
-fun SettingsScreen(s: VeylState, askNotifications: () -> Unit) {
+fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications: () -> Unit = {}) {
     val ctx = LocalContext.current
     fun open(i: Intent) = runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
@@ -71,7 +71,8 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit) {
                 Check("Do Not Disturb access", if (s.dndAccess) "Alerts show even in Do Not Disturb" else "Tap, then switch on Veyl", s.dndAccess) {
                     open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 }
-                Check("Never sleeping", if (s.neverSleeping) "Samsung won't pause Veyl's checks" else "Tap to stop Samsung pausing Veyl", s.neverSleeping) {
+                Check("Never sleeping", (if (s.neverSleeping) "Samsung won't pause Veyl's checks" else "Tap to stop Samsung pausing Veyl") +
+                    (s.lastCheck?.let { " · last check " + app.veyl.ui.components.relTime(it).substringAfter(" · ") } ?: ""), s.neverSleeping) {
                     open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
                 }
             }
@@ -79,6 +80,15 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit) {
         item { SectionLabel("Alerts") }
         item {
             Group {
+                Row(Modifier.fillMaxWidth().clickable { openNotifications() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notifications", style = MaterialTheme.typography.titleSmall)
+                        Text("${s.notifyPrefs.enabled.size} types on · ${s.notifyPrefs.mutedApps.size} muted apps" +
+                            if (s.notifyPrefs.quietEnabled) " · quiet hours on" else "", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Toggle("Respect silent mode", "Off: the warning plays even on Silent or Do Not Disturb, like an alarm.", s.respectSilent, s::changeRespectSilent)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

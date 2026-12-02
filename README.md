@@ -1,6 +1,6 @@
 # Veyl
 
-**[⬇ Download the latest APK](https://github.com/spido07/Veyl/releases/latest)** · Android 13+ · developed by [spido07](https://github.com/spido07)
+Android 13+ · developed by [spido07](https://github.com/spido07)
 
 > **Veyl is installed with `adb` from a computer** (PC, Mac or Linux) over USB. It takes about two minutes, once. See [Install](#install).
 
@@ -42,20 +42,20 @@ Built-in system apps' background access is logged as *Normal* to avoid alert fat
 
 Veyl is installed from a computer with `adb` (Android platform-tools). It takes about two minutes and is needed only once.
 
-1. Download `Veyl-<version>.apk` from **[Releases](https://github.com/spido07/Veyl/releases/latest)** to the computer.
+1. Build the APK on the computer (see [Build](#build); the file is `app/build/outputs/apk/debug/app-debug.apk`).
 2. On the phone: turn on **Developer options** (Settings › About phone › tap *Build number* 7 times), then turn on **USB debugging**.
 3. Connect the phone with a USB cable and allow the debugging prompt on the phone.
 4. Install [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) on the computer, then run these two commands (they work in PowerShell, cmd and Unix shells):
 
 ```sh
-adb install Veyl-1.4.apk
+adb install app/build/outputs/apk/debug/app-debug.apk
 adb shell "pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS"
 ```
 
 5. **You can now turn USB debugging and Developer options off again.** They are only needed while running the commands; the permissions stay until Veyl is uninstalled.
 6. Open Veyl. In its **Settings** tab, allow notifications, Do Not Disturb access, and *Never sleeping* (Samsung otherwise delays background checks). Four green ticks under *Setup* means everything is ready.
 
-Updating: install the new APK **over** the old one (`adb install -r Veyl-<version>.apk`); settings, history and permissions are kept. If you uninstall Veyl, run the `pm grant` command again after reinstalling.
+Updating: install the new APK **over** the old one (`adb install -r app/build/outputs/apk/debug/app-debug.apk`); settings, history and permissions are kept. If you uninstall Veyl, run the `pm grant` command again after reinstalling.
 
 ## Build
 

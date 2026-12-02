@@ -123,7 +123,11 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                 TextButton(onClick = s::clearHistory) { Text("Clear history", color = Sev.red) }
             }
         }
-        item { Spacer(Modifier.height(12.dp)); Text("Veyl 1.0 · Inter font under SIL Open Font License", style = MaterialTheme.typography.labelMedium,
+        item { Spacer(Modifier.height(12.dp)); Text(run {
+            val pi = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
+            val updated = pi?.lastUpdateTime?.let { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) }
+            "Veyl ${pi?.versionName ?: ""}" + (updated?.let { " · updated $it" } ?: "") + "\nInter font under SIL Open Font License"
+        }, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp)) }
     }
 }

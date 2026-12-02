@@ -10,8 +10,8 @@ android {
         applicationId = "app.veyl"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.3"
     }
     buildFeatures { compose = true }
     compileOptions {

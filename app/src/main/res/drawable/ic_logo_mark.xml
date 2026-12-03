@@ -1,0 +1,9 @@
+<!-- Veyl mark: shield with an eye inside. Drawn on the gradient tile in the app header. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+        <group >
+            <path android:fillColor="#14163A" android:pathData="M12,1L3,5v6c0,5.55 3.84,10.74 9,12c5.16,-1.26 9,-6.45 9,-12V5L12,1z"/>
+            <path android:fillColor="#8B9CFF" android:pathData="M12,7.25C9.1,7.25 7.17,9.91 6.2,11.6C7.17,13.29 9.1,15.95 12,15.95C14.9,15.95 16.83,13.29 17.8,11.6C16.83,9.91 14.9,7.25 12,7.25z"/>
+            <path android:fillColor="#0C0D12" android:pathData="M12,11.6m-2.66,0a2.66,2.66 0,1 1,5.32 0a2.66,2.66 0,1 1,-5.32 0"/>
+            <path android:fillColor="#C3A6FF" android:pathData="M12,11.6m-1.21,0a1.21,1.21 0,1 1,2.42 0a1.21,1.21 0,1 1,-2.42 0"/>
+        </group>
+</vector>

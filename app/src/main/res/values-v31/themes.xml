@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ splash screen: the shield appears and the eye opens. -->
+    <style name="Theme.Veyl" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/veyl_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/veyl_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_eye</item>
+        <item name="android:windowSplashScreenAnimationDuration">900</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/veyl_bg</item>
+    </style>
+</resources>

@@ -7,11 +7,15 @@ object AlertPolicy {
     fun shouldPlaySound(alerts: Int, respectSilent: Boolean, ringerSilentOrDnd: Boolean): Boolean =
         alerts > 0 && !(respectSilent && ringerSilentOrDnd)
 
-    fun heatNotice(tempC: Double, notifiedInLastHour: Boolean): Boolean = tempC > HEAT_LIMIT_C && !notifiedInLastHour
+    fun heatNotice(tempC: Double, notifiedInLastHour: Boolean, limit: Double = HEAT_LIMIT_C): Boolean = tempC > limit && !notifiedInLastHour
 
-    /** Level rising past 80 % while plugged means Battery protection is off. */
-    fun unplugNotice(level: Int, plugged: Boolean, notifiedThisCharge: Boolean): Boolean =
-        plugged && level >= 81 && !notifiedThisCharge
+    /** Level rising past the upper limit (default 80 %) while plugged: time to unplug. */
+    fun unplugNotice(level: Int, plugged: Boolean, notifiedThisCharge: Boolean, high: Int = 80): Boolean =
+        plugged && level > high && !notifiedThisCharge
+
+    /** Level falling to the lower limit (default 20 %) while unplugged: time to plug in. */
+    fun plugInNotice(level: Int, plugged: Boolean, notifiedThisDischarge: Boolean, low: Int = 20): Boolean =
+        !plugged && level <= low && !notifiedThisDischarge
 }
 
 /**
@@ -39,12 +43,12 @@ enum class WarningSound(val key: String, val label: String) {
 
 /** What the Timeline hero card says. */
 enum class HeroState {
-    ALERTS, CANT_READ, SETUP_NEEDED, CLEAR;
+    ALERTS, CANT_READ, BASIC, CLEAR;
 
     companion object {
         fun of(alertsToday: Int, accessHistoryOn: Boolean, readErrorToday: Boolean): HeroState = when {
             alertsToday > 0 -> ALERTS
-            !accessHistoryOn -> SETUP_NEEDED
+            !accessHistoryOn -> BASIC
             readErrorToday -> CANT_READ
             else -> CLEAR
         }

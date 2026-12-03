@@ -8,6 +8,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -59,14 +62,46 @@ private val Light = lightColorScheme(
     surfaceContainerHigh = Color(0xFFE4E7F2), onSurfaceVariant = Color(0xFF5E6378), outlineVariant = Color(0xFFDADDE8),
 )
 
+/** The user's choice in Settings › Appearance. */
+enum class ThemeMode(val key: String, val label: String) {
+    SYSTEM("system", "Same as phone"), LIGHT("light", "Light"), DARK("dark", "Dark");
+    companion object { fun fromKey(k: String?) = entries.firstOrNull { it.key == k } ?: SYSTEM }
+}
+
+/** Kept in plain preferences so the right theme is there on the very first frame, with no flash. */
+object ThemePrefs {
+    var mode by androidx.compose.runtime.mutableStateOf(ThemeMode.SYSTEM); private set
+    private var loaded = false
+    fun load(ctx: android.content.Context) {
+        if (loaded) return
+        mode = ThemeMode.fromKey(ctx.getSharedPreferences("ui", 0).getString("theme_mode", null)); loaded = true
+    }
+    fun set(ctx: android.content.Context, m: ThemeMode) {
+        mode = m; loaded = true
+        ctx.getSharedPreferences("ui", 0).edit().putString("theme_mode", m.key).apply()
+    }
+}
+
 @Composable
 fun VeylTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
     val ctx = LocalContext.current
+    ThemePrefs.load(ctx.applicationContext)
+    val dark = when (ThemePrefs.mode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+    // Status bar icons follow Veyl's theme, not only the phone's.
+    val activity = ctx as? androidx.activity.ComponentActivity
+    androidx.compose.runtime.LaunchedEffect(dark) {
+        val clear = android.graphics.Color.TRANSPARENT
+        activity?.enableEdgeToEdge(
+            statusBarStyle = if (dark) androidx.activity.SystemBarStyle.dark(clear) else androidx.activity.SystemBarStyle.light(clear, clear),
+            navigationBarStyle = if (dark) androidx.activity.SystemBarStyle.dark(clear) else androidx.activity.SystemBarStyle.light(clear, clear))
+    }
     // Wallpaper colours for accents; Veyl's own deep surfaces keep the look consistent.
-    val scheme = if (dark) dynamicDarkColorScheme(ctx).copy(
+    // Android 11 has no wallpaper colours: Veyl's own schemes are used there.
+    val scheme = if (android.os.Build.VERSION.SDK_INT < 31) (if (dark) Dark else Light) else if (dark) dynamicDarkColorScheme(ctx).copy(
         background = Dark.background, surface = Dark.surface, surfaceContainer = Dark.surfaceContainer,
         surfaceContainerHigh = Dark.surfaceContainerHigh, onSurfaceVariant = Dark.onSurfaceVariant, outlineVariant = Dark.outlineVariant,
     ) else dynamicLightColorScheme(ctx).copy(background = Light.background, surface = Light.surface)
-    MaterialTheme(colorScheme = scheme, typography = VeylType, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(app.veyl.ui.LocalMotion provides app.veyl.ui.rememberMotionAllowed()) {
+        MaterialTheme(colorScheme = scheme, typography = VeylType, content = content)
+    }
 }

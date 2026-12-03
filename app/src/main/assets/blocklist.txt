@@ -1,0 +1,15 @@
+# Veyl offline link blocklist
+# One domain per line; a domain also covers its sub-domains. "#" starts a comment.
+# Bundled with the app and never updated over the internet (Veyl has no internet permission).
+# To add your own entries, edit this file and rebuild the APK.
+#
+# IP loggers / grabbers: links that record your IP address and device when opened.
+grabify.link
+iplogger.org
+iplogger.com
+iplogger.ru
+iplogger.info
+iplogger.co
+2no.co
+yip.su
+blasze.com

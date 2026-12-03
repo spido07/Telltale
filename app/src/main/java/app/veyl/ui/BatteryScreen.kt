@@ -1,6 +1,12 @@
 package app.veyl.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,13 +66,28 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
         if (b == null) { item { Text("Reading battery…") }; return@LazyColumn }
         item {
             val shape = RoundedCornerShape(30.dp)
-            Row(Modifier.fillMaxWidth().clip(shape)
+            // While charging: energy bubbles rise through the card, a comet circles the ring and the bolt beats.
+            val flow by loopWhile(b.plugged, 2600)
+            val beat by loopWhile(b.plugged, 1100)
+            Row(Modifier.riseIn().fillMaxWidth().clip(shape)
                 .background(Brush.linearGradient(listOf(Sev.green.copy(alpha = 0.22f), MaterialTheme.colorScheme.surfaceContainer)))
+                .drawBehind {
+                    if (b.plugged) for (i in 0 until 7) {
+                        val t = (flow + i / 7f) % 1f
+                        val x = size.width * (0.08f + 0.84f * ((i * 0.37f) % 1f))
+                        val y = size.height * (1.05f - 1.1f * t)
+                        drawCircle(Sev.green.copy(alpha = 0.22f * kotlin.math.sin(Math.PI * t).toFloat()), radius = (3 + (i % 3) * 2).dp.toPx(), center = Offset(x, y))
+                    }
+                }
                 .border(1.dp, Sev.green.copy(alpha = 0.25f), shape).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Ring(b.level / 100f, listOf(Sev.green, Color(0xFF5CD6FF), Sev.green), Color.White.copy(alpha = 0.08f), 118.dp, 12.dp) {
+                Ring(b.level / 100f, listOf(Sev.green, Color(0xFF5CD6FF), Sev.green), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), 118.dp, 12.dp, spin = b.plugged) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${b.level}%", style = MaterialTheme.typography.displayLarge)
-                        Text(if (b.plugged) "CHARGING" else "ON BATTERY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${countUp(b.level, 1100)}%", style = MaterialTheme.typography.displayLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (b.plugged) Icon(Icons.Rounded.Bolt, null, tint = Sev.green, modifier = Modifier.size(12.dp).graphicsLayer {
+                                val k = 1f + 0.35f * kotlin.math.sin(Math.PI * beat).toFloat(); scaleX = k; scaleY = k })
+                            Text(if (b.plugged) "CHARGING" else "ON BATTERY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 Spacer(Modifier.size(16.dp))
@@ -92,7 +113,7 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
                 Tile(Icons.Rounded.Thermostat, "Temperature", "%.1f".format(b.tempC), "°C", ChargeEstimator.tempLabel(b.tempC),
                     when (ChargeEstimator.tempLabel(b.tempC)) { "Hot" -> Sev.red; "Warm" -> Sev.amber; else -> Sev.green }),
                 Tile(Icons.Rounded.Favorite, "Health", s.batteryHealth?.maxCapacity?.toString() ?: "—", if (s.batteryHealth?.maxCapacity != null) "%" else "",
-                    "Battery Health ›", when { (s.batteryHealth?.maxCapacity ?: 100) >= 90 -> Sev.green; (s.batteryHealth?.maxCapacity ?: 100) >= 80 -> Sev.amber; else -> Sev.red },
+                    "Battery Health ›", when { (s.batteryHealth?.maxCapacity ?: 100) >= 80 -> Sev.green; (s.batteryHealth?.maxCapacity ?: 100) >= 70 -> Sev.amber; else -> Sev.red },
                     onClick = openHealth),
                 Tile(Icons.Rounded.Bolt, "Voltage", s.voltage?.let { "%.2f".format(it) } ?: "—", "V", if (b.plugged) "plugged in" else "on battery",
                     MaterialTheme.colorScheme.onSurfaceVariant),
@@ -100,15 +121,15 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
                     "recorded by Veyl", if ((s.allSamples.maxOfOrNull { it.tempC } ?: 0.0) > 42) Sev.red else MaterialTheme.colorScheme.onSurfaceVariant),
             )
             Column(Modifier.padding(top = 10.dp)) {
-                tiles.chunked(2).forEach { row ->
+                tiles.chunked(2).forEachIndexed { r, row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { TileView(it, Modifier.weight(1f)) }
+                        row.forEachIndexed { c, t -> TileView(t, Modifier.weight(1f).riseIn(120 + 70 * (r * 2 + c))) }
                     }
                 }
             }
         }
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
+            Column(Modifier.riseIn(380).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
                 Row { Text("Battery level", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Text("last 24 h", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Spacer(Modifier.height(8.dp))
@@ -125,10 +146,16 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
                 }
             }
         }
+        item { LivePowerCard(s) }
+        item { SectionLabel("Tools") }
+        item { ChargeAlarmsCard(s) }
+        item { ChargeSessionsCard(s) }
         item { SectionLabel("Insights") }
         item { NightGuardCard(s) }
         item { LifeScoreCard(s) }
+        item { SuddenDrainCard(s) }
         item { HeatDetectiveCard(s) }
+        item { ExportCard(s) }
         item { SectionLabel("Tips") }
         item {
             Tip(Icons.Rounded.Power, Sev.green, "Charge to $target% — it covers your day",
@@ -145,8 +172,9 @@ private data class Tile(val icon: ImageVector, val key: String, val value: Strin
 
 @Composable
 private fun TileView(t: Tile, modifier: Modifier) {
+    val tag by animateColorAsState(t.tagColor, tween(600), label = "tag")
     Column(modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-        .then(if (t.onClick != null) Modifier.clickable { t.onClick.invoke() } else Modifier).padding(13.dp)) {
+        .then(if (t.onClick != null) Modifier.pressClick { t.onClick.invoke() } else Modifier).padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(t.icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(" ${t.key}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -155,14 +183,14 @@ private fun TileView(t: Tile, modifier: Modifier) {
             Text(t.value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
             Text(" ${t.unit}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(t.tag, style = MaterialTheme.typography.labelMedium, color = t.tagColor,
-            modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(t.tagColor.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
+        Text(t.tag, style = MaterialTheme.typography.labelMedium, color = tag,
+            modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(tag.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
     }
 }
 
 @Composable
 private fun Tip(icon: ImageVector, color: Color, title: String, body: String) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(13.dp)) {
+    Row(Modifier.riseIn(80).fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(13.dp)) {
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(18.dp), tint = color)
         }

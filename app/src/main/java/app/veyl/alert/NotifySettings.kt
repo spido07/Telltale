@@ -18,22 +18,36 @@ class NotifySettings(ctx: Context) {
 
     fun load(): NotifyPrefs {
         val d = NotifyPrefs()
-        val enabled = sp.getStringSet("enabled", null)?.mapNotNull { n -> NotifyCategory.entries.firstOrNull { it.name == n } }?.toSet()
+        val saved = sp.getStringSet("enabled", null)?.mapNotNull { n -> NotifyCategory.entries.firstOrNull { it.name == n } }?.toSet()
+        // "New permissions" arrived in 1.5: choices saved before it existed get it switched on once.
+        var enabled = if (saved != null && !sp.getBoolean(PERM_CAT_SEEN, false)) saved + NotifyCategory.PERMISSION else saved
+        // Location warnings are on by default from 2.0: choices saved before then get them switched on once.
+        if (enabled != null && !sp.getBoolean(LOC_CAT_SEEN, false)) enabled = enabled + NotifyCategory.LOCATION
         return NotifyPrefs(
             enabled = enabled ?: d.enabled,
             mutedApps = sp.getStringSet("muted", emptySet())!!.toSet(),
             quietEnabled = sp.getBoolean("quiet_on", d.quietEnabled),
             quietStart = sp.getInt("quiet_start", d.quietStart),
             quietEnd = sp.getInt("quiet_end", d.quietEnd),
+            trustedAdded = sp.getStringSet("trusted_added", emptySet())!!.toSet(),
+            trustedRemoved = sp.getStringSet("trusted_removed", emptySet())!!.toSet(),
+            chargeLow = sp.getInt("charge_low", d.chargeLow), chargeHigh = sp.getInt("charge_high", d.chargeHigh),
+            heatLimit = sp.getInt("heat_limit", d.heatLimit),
         )
     }
 
     fun save(p: NotifyPrefs) {
         sp.edit().putStringSet("enabled", p.enabled.map { it.name }.toSet()).putStringSet("muted", p.mutedApps)
-            .putBoolean("quiet_on", p.quietEnabled).putInt("quiet_start", p.quietStart).putInt("quiet_end", p.quietEnd).apply()
+            .putBoolean(PERM_CAT_SEEN, true).putBoolean(LOC_CAT_SEEN, true).putBoolean("quiet_on", p.quietEnabled).putInt("quiet_start", p.quietStart).putInt("quiet_end", p.quietEnd)
+            .putStringSet("trusted_added", p.trustedAdded).putStringSet("trusted_removed", p.trustedRemoved)
+            .putInt("charge_low", p.chargeLow).putInt("charge_high", p.chargeHigh).putInt("heat_limit", p.heatLimit).apply()
     }
 
+    private companion object { const val PERM_CAT_SEEN = "perm_cat_seen"; const val LOC_CAT_SEEN = "loc_cat_seen" }
+
     fun mute(pkg: String) = save(load().let { it.copy(mutedApps = it.mutedApps + pkg) })
+
+    fun trust(pkg: String) = save(load().let { it.copy(trustedAdded = it.trustedAdded + pkg, trustedRemoved = it.trustedRemoved - pkg) })
 
     /** "pkg:CATEGORY" keys already notified today; older days are dropped. */
     fun notifiedToday(): Set<String> =
@@ -45,11 +59,11 @@ class NotifySettings(ctx: Context) {
     }
 }
 
-/** "Mute this app" button on an alert notification. */
+/** "Trust this app" button on an alert notification: the app joins Trusted apps. */
 class MuteReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val pkg = intent.getStringExtra(EXTRA_PKG) ?: return
-        NotifySettings(ctx).mute(pkg)
+        NotifySettings(ctx).trust(pkg)
         ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra(EXTRA_ID, 0))
     }
 
@@ -68,6 +82,7 @@ class BackupAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
+                runCatching { app.veyl.work.Scheduler.ensureRealTime(ctx) }
                 val last = VeylDb.get(ctx).getLong(CheckRunner.LAST_CHECK)
                 if (CheckGate.shouldRun(last, System.currentTimeMillis(), force = false)) runCatching { Checks.runOnce(ctx) }
             } finally {

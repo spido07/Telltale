@@ -21,6 +21,11 @@ class NotifyFilterTest {
             NotifyFilter.categoryOf(Event(0, Severity.ALERT, "install", "a", "", "", "install:a:1:0")))
     }
 
+    @Test fun permissionGrantHasItsOwnCategoryOnByDefault() {
+        assertEquals(NotifyCategory.PERMISSION, NotifyFilter.categoryOf(Event(0, Severity.NOTICE, "grant", "a", "", "", "grant:a:camera:0")))
+        assertTrue(NotifyCategory.PERMISSION in NotifyPrefs().enabled)
+    }
+
     @Test fun mutedAppIsNotNotified() {
         val r = NotifyFilter.select(listOf(access("com.whatsapp", "CONTACTS")), defaults.copy(mutedApps = setOf("com.whatsapp")), emptySet(), 12 * 60)
         assertTrue(r.notify.isEmpty())
@@ -32,16 +37,19 @@ class NotifyFilterTest {
         assertTrue(NotifyFilter.select(listOf(access("a", "CONTACTS")), prefs, emptySet(), 600).notify.isEmpty())
     }
 
-    @Test fun sameAppAndCategoryOncePerDay() {
+    @Test fun sameAppAndCategoryAtMostOnceAnHour() {
         val first = NotifyFilter.select(listOf(access("a", "SMS", 1), access("a", "SMS", 5)), defaults, emptySet(), 600)
         assertEquals(1, first.notify.size)
-        assertEquals(setOf("a:SMS"), first.newlyNotified)
-        val later = NotifyFilter.select(listOf(access("a", "SMS", 30)), defaults, first.newlyNotified, 640)
-        assertTrue(later.notify.isEmpty())
+        assertEquals(setOf("a:SMS:10"), first.newlyNotified)
+        val sameHour = NotifyFilter.select(listOf(access("a", "SMS", 30)), defaults, first.newlyNotified, 640)
+        assertTrue(sameHour.notify.isEmpty())
+        // A later background read the same day warns again instead of staying silent until tomorrow.
+        val nextHour = NotifyFilter.select(listOf(access("a", "SMS", 70)), defaults, first.newlyNotified, 670)
+        assertEquals(1, nextHour.notify.size)
     }
 
     @Test fun differentCategorySameAppStillNotified() {
-        val r = NotifyFilter.select(listOf(access("a", "SMS"), access("a", "CALL_LOG")), defaults, setOf("a:CONTACTS"), 600)
+        val r = NotifyFilter.select(listOf(access("a", "SMS"), access("a", "CALL_LOG")), defaults, setOf("a:CONTACTS:10"), 600)
         assertEquals(2, r.notify.size)
     }
 
@@ -58,7 +66,7 @@ class NotifyFilterTest {
         assertTrue(NotifyCategory.PHOTOS in defaults.enabled)
         assertTrue(NotifyCategory.SPECIAL_ACCESS in defaults.enabled)
         assertFalse(NotifyCategory.UNPLUG in defaults.enabled)
-        assertFalse(NotifyCategory.LOCATION in defaults.enabled)
+        assertTrue(NotifyCategory.LOCATION in defaults.enabled)
     }
 
     @Test fun checkGateSkipsRecentChecks() {

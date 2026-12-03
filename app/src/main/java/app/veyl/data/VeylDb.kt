@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import app.veyl.core.AppSnapshot
 import app.veyl.core.BatterySample
 import app.veyl.core.Event
+import app.veyl.core.PowerSnapshot
 import app.veyl.core.Severity
 import app.veyl.work.EventStore
 import org.json.JSONArray
@@ -14,18 +15,49 @@ import org.json.JSONObject
 
 enum class Filter { ALL, ALERTS, BACKGROUND, PERMISSIONS, APPS }
 
-class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db", null, 1), EventStore {
+class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db", null, 3), EventStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE events(key TEXT PRIMARY KEY, time INTEGER, severity TEXT, kind TEXT, pkg TEXT, title TEXT, details TEXT)")
         db.execSQL("CREATE INDEX events_time ON events(time)")
         db.execSQL("CREATE TABLE kv(k TEXT PRIMARY KEY, v INTEGER)")
         db.execSQL("CREATE TABLE snapshot(id INTEGER PRIMARY KEY, json TEXT)")
-        db.execSQL("CREATE TABLE battery(time INTEGER, level INTEGER, plugged INTEGER, temp REAL)")
+        db.execSQL("CREATE TABLE battery(time INTEGER, level INTEGER, plugged INTEGER, temp REAL, charge INTEGER DEFAULT -1)")
         db.execSQL("CREATE INDEX battery_time ON battery(time)")
+        createPower(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** v2: per-app battery readings for drain attribution and the unusual-use baseline. */
+    private fun createPower(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS power(time INTEGER, pkg TEXT, mah REAL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS power_time ON power(time)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createPower(db)
+        // v3: the charge counter with every battery reading, for measured battery health.
+        if (oldVersion < 3) db.execSQL("ALTER TABLE battery ADD COLUMN charge INTEGER DEFAULT -1")
+    }
+
+    override fun addPowerSnapshot(s: PowerSnapshot) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for ((pkg, mah) in s.mah) db.insert("power", null, ContentValues().apply { put("time", s.time); put("pkg", pkg); put("mah", mah) })
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    override fun powerSnapshots(since: Long): List<PowerSnapshot> =
+        readableDatabase.rawQuery("SELECT time,pkg,mah FROM power WHERE time>=? ORDER BY time", arrayOf(since.toString())).use { c ->
+            val byTime = LinkedHashMap<Long, HashMap<String, Double>>()
+            while (c.moveToNext()) byTime.getOrPut(c.getLong(0)) { HashMap() }[c.getString(1)] = c.getDouble(2)
+            byTime.map { (t, m) -> PowerSnapshot(t, m) }
+        }
+
+    override fun prunePower(olderThan: Long) {
+        writableDatabase.delete("power", "time < ?", arrayOf(olderThan.toString()))
+    }
 
     override fun insertIfNew(events: List<Event>): List<Event> {
         val db = writableDatabase
@@ -67,7 +99,7 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
 
     override fun addBatterySample(s: BatterySample) {
         writableDatabase.insert("battery", null, ContentValues().apply {
-            put("time", s.time); put("level", s.level); put("plugged", if (s.plugged) 1 else 0); put("temp", s.tempC)
+            put("time", s.time); put("level", s.level); put("plugged", if (s.plugged) 1 else 0); put("temp", s.tempC); put("charge", s.chargeUah)
         })
     }
 
@@ -99,13 +131,14 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
     }
 
     fun batterySamples(since: Long): List<BatterySample> =
-        readableDatabase.rawQuery("SELECT time,level,plugged,temp FROM battery WHERE time>=? ORDER BY time", arrayOf(since.toString())).use { c ->
-            buildList { while (c.moveToNext()) add(BatterySample(c.getLong(0), c.getInt(1), c.getInt(2) == 1, c.getDouble(3))) }
+        readableDatabase.rawQuery("SELECT time,level,plugged,temp,charge FROM battery WHERE time>=? ORDER BY time", arrayOf(since.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(BatterySample(c.getLong(0), c.getInt(1), c.getInt(2) == 1, c.getDouble(3), c.getLong(4))) }
         }
 
     fun clearHistory() {
         writableDatabase.delete("events", null, null)
         writableDatabase.delete("battery", null, null)
+        writableDatabase.delete("power", null, null)
         app.veyl.work.CheckRunner.onHistoryCleared(this, System.currentTimeMillis())
     }
 

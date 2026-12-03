@@ -37,7 +37,8 @@ class AlertPolicyTest {
     @Test fun heroSaysCannotReadWhenReadErrorToday() {
         assertEquals(HeroState.CANT_READ, HeroState.of(alertsToday = 0, accessHistoryOn = true, readErrorToday = true))
         assertEquals(HeroState.ALERTS, HeroState.of(alertsToday = 2, accessHistoryOn = true, readErrorToday = true))
-        assertEquals(HeroState.SETUP_NEEDED, HeroState.of(0, accessHistoryOn = false, readErrorToday = false))
+        assertEquals(HeroState.BASIC, HeroState.of(0, accessHistoryOn = false, readErrorToday = false))
+        assertEquals(HeroState.ALERTS, HeroState.of(1, accessHistoryOn = false, readErrorToday = false))
         assertEquals(HeroState.CLEAR, HeroState.of(0, accessHistoryOn = true, readErrorToday = false))
     }
 

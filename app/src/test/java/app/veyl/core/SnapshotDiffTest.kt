@@ -75,4 +75,26 @@ class SnapshotDiffTest {
         assertEquals(Severity.ALERT, ev.severity)
         assertEquals("Xapp was given control of your screen (Accessibility)", ev.title)
     }
+
+    private val sys = { pkg: String -> pkg.startsWith("com.samsung") }
+
+    @Test fun systemAppPermissionGrantIsLoggedButNotNotified() {
+        val old = mapOf("com.samsung.x" to app("com.samsung.x", "Samsung X"))
+        val new = mapOf("com.samsung.x" to app("com.samsung.x", "Samsung X", granted = p("CAMERA")))
+        val ev = SnapshotDiff.diff(old, new, now, sys).single()
+        assertEquals(Severity.NORMAL, ev.severity)
+        assertTrue(ev.details.contains("built-in system app"))
+    }
+
+    @Test fun systemAppSpecialAccessIsLoggedButNotNotified() {
+        val old = mapOf("com.samsung.x" to app("com.samsung.x", "Samsung X"))
+        val new = mapOf("com.samsung.x" to app("com.samsung.x", "Samsung X", special = setOf("accessibility")))
+        assertEquals(Severity.NORMAL, SnapshotDiff.diff(old, new, now, sys).single().severity)
+    }
+
+    @Test fun userAppGrantStillNotifiesWhenSystemCheckGiven() {
+        val old = mapOf("t" to app("t", "Telegram"))
+        val new = mapOf("t" to app("t", "Telegram", granted = p("CAMERA")))
+        assertEquals(Severity.NOTICE, SnapshotDiff.diff(old, new, now, sys).single().severity)
+    }
 }

@@ -16,6 +16,7 @@ import android.app.Notification
 import app.veyl.R
 import app.veyl.core.BatterySample
 import app.veyl.core.Severity
+import app.veyl.core.Event
 import app.veyl.data.VeylDb
 import app.veyl.ui.MainActivity
 import app.veyl.work.CheckResult
@@ -30,11 +31,19 @@ class Alerter(private val ctx: Context) {
 
     /** Posts notifications and plays the sound for one check. Blocks until the sound has finished. */
     fun onCheck(result: CheckResult, battery: BatterySample) {
+        notifyAlerts(result.freshAlerts)
+        val now = java.time.LocalTime.now()
+        batteryNotices(battery, NotifySettings(ctx).load(), now.hour * 60 + now.minute)
+    }
+
+    /** Posts one notification for the alerts worth telling the user about, with the warning sound. */
+    fun notifyAlerts(fresh: List<Event>) {
         val settings = NotifySettings(ctx)
         val prefs = settings.load()
         val now = java.time.LocalTime.now()
         // Only important, switched-on, unmuted alerts, once per app and category per day.
-        val decision = NotifyFilter.select(result.freshAlerts, prefs, settings.notifiedToday(), now.hour * 60 + now.minute)
+        val trusted = if (fresh.isEmpty()) emptySet() else TrustedApps.current(ctx, prefs)
+        val decision = NotifyFilter.select(fresh, prefs, settings.notifiedToday(), now.hour * 60 + now.minute, trusted)
         settings.addNotified(decision.newlyNotified)
         val alerts = decision.notify
         if (alerts.isNotEmpty()) {
@@ -47,26 +56,26 @@ class Alerter(private val ctx: Context) {
                 .setContentText("Unlock to see which app").build()
             val builder = Notification.Builder(ctx, CH_ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_veyl).setContentTitle(title)
-                .setContentText(if (alerts.size == 1) "Tap to see details" else alerts.first().title)
-                .setStyle(style).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentText(if (alerts.size == 1) app.veyl.core.AlertText.body(alerts[0]) else alerts.first().title)
+                // One alert: a plain explanation in full; several: one line each.
+                .setStyle(if (alerts.size == 1) Notification.BigTextStyle().bigText(app.veyl.core.AlertText.body(alerts[0])) else style).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(public).setContentIntent(openApp()).setAutoCancel(true)
-            // One tap stops alerts from an app the user already trusts.
+            // One tap adds the app to Trusted apps: still recorded, no more notifications about its data use.
             alerts.mapNotNull { it.pkg }.distinct().singleOrNull()?.let { pkg ->
                 val mute = Intent(ctx, MuteReceiver::class.java).putExtra(MuteReceiver.EXTRA_PKG, pkg).putExtra(MuteReceiver.EXTRA_ID, id)
                 val pi = PendingIntent.getBroadcast(ctx, id, mute, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                builder.addAction(Notification.Action.Builder(null, "Mute this app", pi).build())
+                builder.addAction(Notification.Action.Builder(null, "Trust this app", pi).build())
             }
             nm.notify(id, builder.build())
             if (decision.sound) SoundGate(play = { playWarning(selectedSound()); speak(VoiceLines.keyFor(alerts)) }, buzz = { vibrate() })
                 .onCheck(alerts.size, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())
         }
-        batteryNotices(battery, prefs, now.hour * 60 + now.minute)
     }
 
     private fun batteryNotices(b: BatterySample, prefs: NotifyPrefs, minute: Int) {
         val now = System.currentTimeMillis()
         val heatAt = db.getLong("heat_notified_at") ?: 0
-        if (NotifyCategory.HEAT in prefs.enabled && AlertPolicy.heatNotice(b.tempC, now - heatAt < 3_600_000)) {
+        if (NotifyCategory.HEAT in prefs.enabled && AlertPolicy.heatNotice(b.tempC, now - heatAt < 3_600_000, prefs.heatLimit.toDouble())) {
             notice(2, "Battery is hot: %.1f °C".format(b.tempC), "Unplug the charger and close heavy apps until it cools down.")
             db.putLong("heat_notified_at", now)
             // Spoken heat warning only; the tone stays reserved for privacy alerts.
@@ -74,9 +83,14 @@ class Alerter(private val ctx: Context) {
                 AlertPolicy.shouldPlaySound(1, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())) speak("heat")
         }
         if (!b.plugged) db.putLong("unplug_notified", 0)
-        if (NotifyCategory.UNPLUG in prefs.enabled && AlertPolicy.unplugNotice(b.level, b.plugged, db.getLong("unplug_notified") == 1L)) {
-            notice(3, "Battery at ${b.level}% — unplug now", "Stopping at 80% slows battery wear. Turn on Battery protection to do this automatically.")
+        if (NotifyCategory.UNPLUG in prefs.enabled && AlertPolicy.unplugNotice(b.level, b.plugged, db.getLong("unplug_notified") == 1L, prefs.chargeHigh)) {
+            notice(3, "Battery at ${b.level}% — unplug now", "Stopping at ${prefs.chargeHigh}% slows battery wear. Turn on Battery protection to do this automatically.")
             db.putLong("unplug_notified", 1)
+        }
+        if (b.plugged) db.putLong("plugin_notified", 0)
+        if (NotifyCategory.UNPLUG in prefs.enabled && AlertPolicy.plugInNotice(b.level, b.plugged, db.getLong("plugin_notified") == 1L, prefs.chargeLow)) {
+            notice(4, "Battery at ${b.level}% — plug in soon", "Keeping the battery above ${prefs.chargeLow}% avoids deep discharges, which wear it faster.")
+            db.putLong("plugin_notified", 1)
         }
     }
 
@@ -86,9 +100,26 @@ class Alerter(private val ctx: Context) {
             .setContentIntent(openApp()).setAutoCancel(true).build())
     }
 
+    /**
+     * Preview from Settings. A new preview stops the one still playing, so tapping through the sounds never stacks
+     * several alarms on top of each other. Choosing a sound plays only the tone; "Test sound" adds voice and vibration.
+     */
     fun testSound(sound: WarningSound = selectedSound(), withVoice: Boolean = true) {
-        Thread { playWarning(sound); if (withVoice) speak("general"); vibrate() }.start()
+        val gen = synchronized(previewLock) { stopPreviewLocked(); ++previewGen }
+        Thread {
+            playRaw(rawOf(sound), 4, previewGen = gen)
+            if (gen != previewGen) return@Thread
+            if (withVoice) { if (voiceOn()) playRaw(voiceRes("general"), 12, previewGen = gen); vibrate() }
+        }.start()
     }
+
+    /** Sample of the spoken line, played when the user switches spoken alerts on; also stops any other preview. */
+    fun previewVoice() {
+        val gen = synchronized(previewLock) { stopPreviewLocked(); ++previewGen }
+        Thread { playRaw(voiceRes("general"), 12, previewGen = gen) }.start()
+    }
+
+    private fun voiceRes(key: String) = ctx.resources.getIdentifier(VoiceLines.resourceName(key), "raw", ctx.packageName)
 
     fun voiceOn() = db.getFlag(VOICE_ON, VoiceLines.DEFAULT_ON)
 
@@ -120,15 +151,20 @@ class Alerter(private val ctx: Context) {
     /** Alarm stream: Android lets it through Silent and Vibrate. */
     private fun playWarning(sound: WarningSound) = playRaw(rawOf(sound), 4)
 
-    private fun playRaw(resId: Int, timeoutSec: Long) {
+    private fun playRaw(resId: Int, timeoutSec: Long, previewGen: Int? = null) {
+        if (resId == 0) return
         val done = CountDownLatch(1)
         runCatching {
             MediaPlayer().apply {
+                if (previewGen != null) synchronized(previewLock) {
+                    if (previewGen != Companion.previewGen) { release(); done.countDown(); return@runCatching }
+                    previewPlayer = this
+                }
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 setDataSource(ctx, Uri.parse("android.resource://${ctx.packageName}/$resId"))
-                setOnCompletionListener { it.release(); done.countDown() }
-                setOnErrorListener { mp, _, _ -> mp.release(); done.countDown(); true }
+                setOnCompletionListener { synchronized(previewLock) { if (previewPlayer === it) previewPlayer = null }; runCatching { it.release() }; done.countDown() }
+                setOnErrorListener { mp, _, _ -> synchronized(previewLock) { if (previewPlayer === mp) previewPlayer = null }; runCatching { mp.release() }; done.countDown(); true }
                 prepare(); start()
             }
         }.onFailure { done.countDown() }
@@ -137,9 +173,11 @@ class Alerter(private val ctx: Context) {
 
     private fun vibrate() {
         runCatching {
-            ctx.getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(
-                VibrationEffect.createWaveform(longArrayOf(0, 150, 120, 150), -1),
-                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            val effect = VibrationEffect.createWaveform(longArrayOf(0, 150, 120, 150), -1)
+            if (android.os.Build.VERSION.SDK_INT >= 33) ctx.getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(
+                effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            else @Suppress("DEPRECATION") ctx.getSystemService(android.os.Vibrator::class.java).vibrate(effect,
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build())
         }
     }
 
@@ -147,6 +185,13 @@ class Alerter(private val ctx: Context) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
 
     companion object {
+        private val previewLock = Any()
+        private var previewPlayer: MediaPlayer? = null
+        @Volatile private var previewGen = 0
+        /** Stops any sound preview now playing. */
+        fun stopPreview() = synchronized(previewLock) { stopPreviewLocked(); ++previewGen }
+        private fun stopPreviewLocked() { previewPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; previewPlayer = null }
+
         const val CH_ALERTS = "privacy_alerts"
         const val CH_NOTICES = "notices"
         const val CH_WATCHING = "watching"
@@ -166,7 +211,12 @@ class Alerter(private val ctx: Context) {
             nm.createNotificationChannel(NotificationChannel(CH_NOTICES, "Battery notices", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 setSound(null, null)
             })
-            nm.createNotificationChannel(NotificationChannel(CH_WATCHING, "Fast mode", NotificationManager.IMPORTANCE_MIN))
+            nm.createNotificationChannel(NotificationChannel(CH_WATCHING, "Real-time protection", NotificationManager.IMPORTANCE_MIN))
+            nm.createNotificationChannel(NotificationChannel(CH_LINKS, "Link warnings", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "A link you checked looks like a scam, spoof or IP logger"
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            })
         }
+        const val CH_LINKS = "link_warnings"
     }
 }

@@ -1,8 +1,13 @@
 package app.veyl.core
 
-/** Compares two app snapshots and describes what changed. */
+/**
+ * Compares two app snapshots and describes what changed. Permission changes of built-in system apps are
+ * recorded but kept quiet (Normal): the phone grants those itself, often during updates, so they are noise.
+ */
 object SnapshotDiff {
-    fun diff(old: Map<String, AppSnapshot>?, new: Map<String, AppSnapshot>, now: Long): List<Event> {
+    private const val SYSTEM_NOTE = " (built-in system app)"
+
+    fun diff(old: Map<String, AppSnapshot>?, new: Map<String, AppSnapshot>, now: Long, isSystem: (String) -> Boolean = { false }): List<Event> {
         if (old == null) return listOf(
             Event(now, Severity.NORMAL, "baseline", null, "Veyl started watching ${new.size} apps",
                 "From now on, every change is recorded here.", "baseline")
@@ -23,8 +28,9 @@ object SnapshotDiff {
                     "${n.label} updated ${o.versionName ?: o.versionCode} → ${n.versionName ?: n.versionCode}",
                     "Version code ${o.versionCode} → ${n.versionCode}.", "update:$pkg:${o.versionCode}:${n.versionCode}")
             }
-            permChanges(n, o, now, out)
-            specialChanges(n, o, now, out)
+            val sys = isSystem(pkg)
+            permChanges(n, o, now, out, sys)
+            specialChanges(n, o, now, out, sys)
         }
         for ((pkg, o) in old) if (pkg !in new) {
             out += Event(now, Severity.NORMAL, "uninstall", pkg, "${o.label} was uninstalled", "", "uninstall:$pkg:$now")
@@ -32,13 +38,13 @@ object SnapshotDiff {
         return out
     }
 
-    private fun permChanges(n: AppSnapshot, o: AppSnapshot, now: Long, out: MutableList<Event>) {
+    private fun permChanges(n: AppSnapshot, o: AppSnapshot, now: Long, out: MutableList<Event>, sys: Boolean) {
         val gained = (n.granted - o.granted).filter { Rules.friendlyPermission(it) != null }
         val lost = (o.granted - n.granted).filter { Rules.friendlyPermission(it) != null }
         gained.groupBy { Rules.friendlyPermission(it)!! }.forEach { (name, perms) ->
-            val sev = Severity.NOTICE
+            val sev = if (sys) Severity.NORMAL else Severity.NOTICE
             out += Event(now, sev, "grant", n.pkg, "${n.label} was given access to your $name",
-                perms.joinToString { it.substringAfterLast('.') }, "grant:${n.pkg}:$name:$now")
+                perms.joinToString { it.substringAfterLast('.') } + if (sys) SYSTEM_NOTE else "", "grant:${n.pkg}:$name:$now")
         }
         if (lost.isNotEmpty()) {
             val names = lost.map { Rules.friendlyPermission(it)!! }.distinct()
@@ -49,11 +55,11 @@ object SnapshotDiff {
         }
     }
 
-    private fun specialChanges(n: AppSnapshot, o: AppSnapshot, now: Long, out: MutableList<Event>) {
+    private fun specialChanges(n: AppSnapshot, o: AppSnapshot, now: Long, out: MutableList<Event>, sys: Boolean) {
         for (id in n.special - o.special) {
             val (what, alert) = Rules.SPECIAL[id] ?: (id to false)
-            out += Event(now, if (alert) Severity.ALERT else Severity.NOTICE, "special_on", n.pkg,
-                "${n.label} was given $what", id, "special_on:${n.pkg}:$id:$now")
+            val sev = when { sys -> Severity.NORMAL; alert -> Severity.ALERT; else -> Severity.NOTICE }
+            out += Event(now, sev, "special_on", n.pkg, "${n.label} was given $what", id + if (sys) SYSTEM_NOTE else "", "special_on:${n.pkg}:$id:$now")
         }
         for (id in o.special - n.special) {
             val (what, _) = Rules.SPECIAL[id] ?: (id to false)

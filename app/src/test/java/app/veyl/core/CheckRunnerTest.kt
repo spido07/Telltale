@@ -14,6 +14,10 @@ class FakeStore : EventStore {
     var snap: Map<String, AppSnapshot>? = null
     val longs = HashMap<String, Long>()
     val samples = ArrayList<BatterySample>()
+    val power = ArrayList<PowerSnapshot>()
+    override fun addPowerSnapshot(s: PowerSnapshot) { power += s }
+    override fun powerSnapshots(since: Long) = power.filter { it.time >= since }.sortedBy { it.time }
+    override fun prunePower(olderThan: Long) { power.removeIf { it.time < olderThan } }
     override fun insertIfNew(events: List<Event>) = events.filter { this.events.putIfAbsent(it.key, it) == null }
     override fun lastSnapshot() = snap
     override fun saveSnapshot(s: Map<String, AppSnapshot>) { snap = s }
@@ -26,7 +30,7 @@ class FakeStore : EventStore {
 }
 
 class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: List<AccessRecord>? = emptyList(), var grants: Grants = Grants(appOps = true, batteryStats = true),
-                 val system: Set<String> = emptySet()) : Source {
+                 val system: Set<String> = emptySet(), power: Map<String, Double>? = null) : Source {
     override fun isSystem(pkg: String) = pkg in system
     override fun snapshot() = apps
     var throwOnOps = false
@@ -34,6 +38,8 @@ class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: List<
     override fun grants() = grants
     override fun battery() = BatterySample(0, 80, false, 30.0)
     override fun labelOf(pkg: String) = pkg
+    var power: Map<String, Double>? = power
+    override fun appPower() = power
 }
 
 class CheckRunnerTest {
@@ -108,6 +114,28 @@ class CheckRunnerTest {
         assertEquals(0, store.events.values.count { it.severity == Severity.ALERT })
     }
 
+    private fun appWith(pkg: String, vararg perms: String) =
+        AppSnapshot(pkg, pkg, "1", 1, "com.android.vending", perms.map { "android.permission.$it" }.toSet(), emptySet())
+
+    @Test fun permissionGrantToAUserAppIsAFreshAlert() {
+        val store = FakeStore()
+        val src = FakeSource(apps = mapOf("t.app" to appWith("t.app")))
+        runner(store, src).run()
+        src.apps = mapOf("t.app" to appWith("t.app", "CAMERA"))
+        val r = runner(store, src, now + 60_000).run()
+        assertEquals(listOf("grant"), r.freshAlerts.map { it.kind })
+    }
+
+    @Test fun permissionGrantToASystemAppMakesNoNoise() {
+        val store = FakeStore()
+        val src = FakeSource(apps = mapOf("sys.app" to appWith("sys.app")), system = setOf("sys.app"))
+        runner(store, src).run()
+        src.apps = mapOf("sys.app" to appWith("sys.app", "CAMERA"))
+        val r = runner(store, src, now + 60_000).run()
+        assertTrue(r.freshAlerts.isEmpty())
+        assertEquals(1, r.newEvents.count { it.kind == "grant" })
+    }
+
     @Test fun crashMidCheckDoesNotLoseChanges() {
         val store = FakeStore()
         val src = FakeSource()
@@ -145,6 +173,49 @@ class CheckRunnerTest {
         store.events["old"] = Event(now - 91 * day, Severity.NORMAL, "x", null, "old", "", "old")
         runner(store, FakeSource()).run()
         assertTrue("old" !in store.events)
+    }
+    // ---- per-app battery readings and the unusual-use baseline
+
+    @Test fun storesPerAppBatteryReadingsAtMostEveryTenMinutes() {
+        val store = FakeStore(); val src = FakeSource(power = mapOf("a" to 1.0))
+        runner(store, src, now).run()
+        runner(store, src, now + 2 * 60_000).run()
+        runner(store, src, now + 11 * 60_000).run()
+        assertEquals(listOf(now, now + 11 * 60_000), store.power.map { it.time })
+    }
+
+    @Test fun keepsOnlyTheFortyBiggestAppsPerReading() {
+        val store = FakeStore()
+        runner(store, FakeSource(power = (1..60).associate { "p$it" to it.toDouble() })).run()
+        assertEquals(40, store.power.single().mah.size)
+        assertTrue("p60" in store.power.single().mah && "p1" !in store.power.single().mah)
+    }
+
+    @Test fun noBatteryReadingsWithoutTheBatteryStatsGrant() {
+        val store = FakeStore()
+        runner(store, FakeSource(power = mapOf("a" to 1.0), grants = Grants(appOps = true, batteryStats = false))).run()
+        assertTrue(store.power.isEmpty())
+    }
+
+    @Test fun batteryReadingsAreKeptFifteenDays() {
+        val store = FakeStore(); store.power += PowerSnapshot(now - 16 * day, mapOf("a" to 1.0))
+        runner(store, FakeSource(power = mapOf("a" to 2.0))).run()
+        assertEquals(listOf(now), store.power.map { it.time })
+    }
+
+    @Test fun unusualBatteryUseBecomesAQuietNotice() {
+        val hour = 3_600_000L
+        val start = now - 7 * day
+        fun total(t: Long) = 4.0 * (minOf(t, now - hour) - start) / hour + 60.0 * maxOf(0L, t - (now - hour)) / hour
+        val store = FakeStore()
+        var t = start
+        while (t <= now - 15 * 60_000) { store.power += PowerSnapshot(t, mapOf("x" to total(t))); t += 15 * 60_000 }
+        val r = runner(store, FakeSource(power = mapOf("x" to total(now)))).run()
+        val e = store.events.values.single { it.kind == "unusual_use" }
+        assertEquals("x", e.pkg)
+        assertEquals(Severity.NOTICE, e.severity)
+        assertTrue(e.details, e.details.contains("60 mAh"))
+        assertTrue(r.freshAlerts.none { it.kind == "unusual_use" })
     }
 }
 

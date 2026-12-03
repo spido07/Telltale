@@ -20,13 +20,21 @@ import app.veyl.work.Checks
 import app.veyl.work.Grants
 import java.util.concurrent.Executors
 
+private fun lowPriority(name: String) = java.util.concurrent.ThreadFactory { r ->
+    Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, name)
+}
+
 /** Everything the screens show, loaded off the main thread. */
 class VeylState(private val ctx: Context) {
     private val db = VeylDb.get(ctx)
     private val collector = Collector(ctx)
-    private val io = Executors.newSingleThreadExecutor()
+    // Background priority: the check and the icon drawing must never compete with scrolling for the CPU.
+    private val io = Executors.newSingleThreadExecutor(lowPriority("veyl-io"))
     private val main = Handler(Looper.getMainLooper())
-    private val icons = HashMap<String, ImageBitmap?>()
+    private val iconIo = Executors.newSingleThreadExecutor(lowPriority("veyl-icons"))
+    // Read during composition, so a newly drawn icon redraws the row that asked for it. Touched on the main thread only.
+    private val icons = androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap?>()
+    private val pending = java.util.Collections.synchronizedSet(HashSet<String>())
 
     var events by mutableStateOf(emptyList<Event>())
     var apps by mutableStateOf(emptyMap<String, AppSnapshot>())
@@ -51,12 +59,32 @@ class VeylState(private val ctx: Context) {
     var lastCheck by mutableStateOf<Long?>(null)
     private val notify = app.veyl.alert.NotifySettings(ctx)
     var allSamples by mutableStateOf(emptyList<BatterySample>())
+    /** Per-app battery readings of the last 15 days, for drain attribution on the Battery tab. */
+    var power by mutableStateOf(emptyList<app.veyl.core.PowerSnapshot>())
+    var linkCheckOnOpen by mutableStateOf(true)
+    var usageAccess by mutableStateOf(false)
+    /** Apps with a background service running now, and since when. */
+    var running by mutableStateOf(emptyMap<String, Long>())
+    var sleeping by mutableStateOf(emptyList<app.veyl.core.SleepingApp>())
+    /** System apps and the chosen phone, messages, contacts and home apps (see TrustedApps). */
+    var trustedDefaults by mutableStateOf(emptySet<String>())
+    val trusted: Set<String> get() = app.veyl.alert.TrustedApps.resolve(trustedDefaults, notifyPrefs.trustedAdded, notifyPrefs.trustedRemoved)
+    /** Risky links found in the clipboard when Veyl was opened; shown as a dialog until dismissed. */
+    var linkAlert by mutableStateOf<List<app.veyl.core.LinkVerdict>?>(null)
 
     /** What the Battery Health screen shows. Fields are null when the phone does not expose them. */
     data class HealthInfo(
         val maxCapacity: Int?, val fullMah: Int?, val designMah: Int?, val condition: String,
         val androidCycles: Int?,
+        val source: app.veyl.core.HealthSource = app.veyl.core.HealthSource.NONE, val readings: Int = 0,
+        /** Where the design capacity came from: "system", "you" or "profile"; null when unknown. */
+        val designFrom: String? = null,
     )
+
+    /** Saves the capacity-when-new the user typed (from the box or spec sheet); 0 clears it. */
+    fun setDesignCapacity(mah: Int) {
+        io.execute { if (mah in 1000..20_000) db.putLong(Checks.DESIGN_MAH_USER, mah.toLong()) else db.putLong(Checks.DESIGN_MAH_USER, 0); load(false) }
+    }
 
     fun refresh(runCheck: Boolean = false) {
         if (runCheck) checking = true
@@ -67,8 +95,19 @@ class VeylState(private val ctx: Context) {
     }
 
     private fun load(runCheck: Boolean) {
+        // Show what Veyl already saved straight away; the fresh check below updates it a moment later. Before this,
+        // the screen sat on "Checking your phone…" with zeros until the whole check had finished.
+        if (runCheck) {
+            if (!loaded) runCatching {
+                val ev = db.events(limit = 1000); val snap = db.lastSnapshot().orEmpty()
+                val smp = db.batterySamples(System.currentTimeMillis() - 7 * 86_400_000L)
+                val b = collector.battery(); val g = collector.grants()
+                prefetchIcons(ev)
+                main.post { if (!loaded) { events = ev; apps = snap; samples = smp; battery = b; grants = g; loaded = true } }
+            }
+            runCatching { Checks.runOnce(ctx) }
+        }
         run {
-            if (runCheck) runCatching { Checks.runOnce(ctx) }
             val ev = db.events(limit = 1000)
             val snap = db.lastSnapshot().orEmpty()
             val smp = db.batterySamples(System.currentTimeMillis() - 7 * 86_400_000L)
@@ -86,16 +125,29 @@ class VeylState(private val ctx: Context) {
             val snd = alerter.selectedSound()
             val vOn = alerter.voiceOn()
             val all = db.batterySamples(0)
-            val design = db.getLong(Checks.DESIGN_MAH)?.toInt() ?: collector.designCapacityMah()
-            // Smoothed value from background checks; fall back to a live reading on first open.
-            val full = db.getLong(Checks.FULL_MAH_X10)?.let { (it / 10.0).toInt() }
-                ?: app.veyl.core.HealthMath.fullCapacityMah(collector.chargeCounterUah(), b.level)
+            // Capacity when new: the system's figure, else the user's, else Android's power profile.
+            val sysDesign = db.getLong(Checks.DESIGN_MAH)?.toInt() ?: collector.designCapacityMah()
+            val userDesign = db.getLong(Checks.DESIGN_MAH_USER)?.toInt()?.takeIf { it > 0 }
+            val profDesign = if (sysDesign == null && userDesign == null) collector.powerProfileMah() else null
+            val design = sysDesign ?: userDesign ?: profDesign
+            val designFrom = when { sysDesign != null -> "system"; userDesign != null -> "you"; profDesign != null -> "profile"; else -> null }
+            val reading = app.veyl.core.HealthMath.reading(collector.systemHealthPercent(), db.batterySamples(System.currentTimeMillis() - 30 * 86_400_000L),
+                app.veyl.core.HealthMath.normalizeUah(collector.chargeCounterUah()), b.level, design)
             val (cond, cyc) = collector.conditionAndCycles()
-            val hi = HealthInfo(app.veyl.core.HealthMath.maxCapacityPercent(full, design), full, design, cond, cyc)
+            val hi = HealthInfo(reading.percent, reading.fullMah, design, cond, cyc, reading.source, reading.readings, designFrom)
             val np = notify.load()
             val lc = db.getLong(app.veyl.work.CheckRunner.LAST_CHECK)
+            val pw = db.powerSnapshots(System.currentTimeMillis() - app.veyl.work.CheckRunner.POWER_KEEP)
+            val linkOn = db.getFlag(LINK_ON_OPEN, true)
+            val ua = collector.usageAccess()
+            val run = if (ua) app.veyl.core.AppActivity.runningNow(collector.serviceEvents(), ctx.packageName) else emptyMap()
+            val slp = if (ua) runCatching {
+                app.veyl.core.AppActivity.sleeping(snap, collector.lastUsed(), collector.installTimes(snap.keys), System.currentTimeMillis())
+            }.getOrDefault(emptyList()) else emptyList()
+            val td = runCatching { app.veyl.alert.TrustedApps.defaults(ctx) }.getOrDefault(emptySet())
+            prefetchIcons(ev)
             main.post {
-                notifyPrefs = np; lastCheck = lc
+                usageAccess = ua; running = run; sleeping = slp; trustedDefaults = td; notifyPrefs = np; lastCheck = lc; power = pw; linkCheckOnOpen = linkOn
                 batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
                 grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
@@ -104,17 +156,34 @@ class VeylState(private val ctx: Context) {
         }
     }
 
+    /**
+     * App icons are drawn off the main thread (drawing them during scrolling made lists stutter). The first call for an
+     * app returns null and queues the icon; the list redraws itself when it is ready.
+     */
     fun icon(pkg: String?): ImageBitmap? {
         if (pkg == null) return null
-        return icons.getOrPut(pkg) {
-            runCatching {
-                val d = ctx.packageManager.getApplicationIcon(pkg)
-                val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                val c = android.graphics.Canvas(bmp)
-                d.setBounds(0, 0, 96, 96); d.draw(c)
-                bmp.asImageBitmap()
-            }.getOrNull()
+        if (icons.containsKey(pkg)) return icons[pkg]
+        if (pending.add(pkg)) iconIo.execute {
+            val bmp = drawIcon(pkg)
+            main.post { icons[pkg] = bmp; pending.remove(pkg) }
         }
+        return null
+    }
+
+    private fun drawIcon(pkg: String): ImageBitmap? = runCatching {
+        val d = ctx.packageManager.getApplicationIcon(pkg)
+        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        d.setBounds(0, 0, 96, 96); d.draw(c)
+        bmp.asImageBitmap()
+    }.getOrNull()
+
+    /** Draws the icons of the newest events ahead of time, so the first screen opens with its icons in place. */
+    private fun prefetchIcons(ev: List<Event>) {
+        val want = ev.asSequence().mapNotNull { it.pkg }.distinct().take(40).filter { it !in icons && it !in pending }.toList()
+        if (want.isEmpty()) return
+        val drawn = want.associateWith { drawIcon(it) }
+        main.post { icons.putAll(drawn) }
     }
 
     fun changeRespectSilent(on: Boolean) { respectSilent = on; io.execute { db.setFlag(VeylDb.RESPECT_SILENT, on) } }
@@ -124,23 +193,84 @@ class VeylState(private val ctx: Context) {
     }
     fun setCategory(c: app.veyl.alert.NotifyCategory, on: Boolean) = updatePrefs { it.copy(enabled = if (on) it.enabled + c else it.enabled - c) }
     fun unmute(pkg: String) = updatePrefs { it.copy(mutedApps = it.mutedApps - pkg) }
+    fun setTrusted(pkg: String, on: Boolean) = updatePrefs {
+        if (on) it.copy(trustedAdded = it.trustedAdded + pkg, trustedRemoved = it.trustedRemoved - pkg)
+        else it.copy(trustedAdded = it.trustedAdded - pkg, trustedRemoved = if (pkg in trustedDefaults) it.trustedRemoved + pkg else it.trustedRemoved)
+    }
     fun setQuiet(enabled: Boolean? = null, start: Int? = null, end: Int? = null) = updatePrefs {
         it.copy(quietEnabled = enabled ?: it.quietEnabled, quietStart = start ?: it.quietStart, quietEnd = end ?: it.quietEnd)
     }
 
-    fun testSound() = Alerter(ctx).testSound(sound)
+/** The sound whose preview is playing, for the play/stop icon in Settings. */
+    var playingSound by mutableStateOf<app.veyl.alert.WarningSound?>(null)
+    private val previewDone = Runnable { playingSound = null }
+    fun previewSound(w: app.veyl.alert.WarningSound) {
+        main.removeCallbacks(previewDone)
+        if (playingSound == w) { Alerter.stopPreview(); playingSound = null; return }
+        Alerter(ctx).testSound(w, withVoice = false)
+        playingSound = w
+        main.postDelayed(previewDone, 3_000)
+    }
     fun chooseSound(s: app.veyl.alert.WarningSound) {
         sound = s
         io.execute { db.putLong(Alerter.SOUND_KEY, s.ordinal.toLong()) }
-        Alerter(ctx).testSound(s, withVoice = false)
+        playingSound = null; previewSound(s)
     }
     fun setVoice(on: Boolean) {
         voiceOn = on
         // Switching on plays a sample so the user hears what they enabled.
-        io.execute { db.setFlag(Alerter.VOICE_ON, on); if (on) Alerter(ctx).speak("general", force = true) }
+        io.execute { db.setFlag(Alerter.VOICE_ON, on); if (on) Alerter(ctx).previewVoice() }
+    }
+
+    /** Re-reads only the running list (cheap), e.g. when the Apps tab opens or after returning from Force stop. */
+    fun refreshRunning() = io.execute {
+        val ua = collector.usageAccess()
+        val run = if (ua) app.veyl.core.AppActivity.runningNow(collector.serviceEvents(), ctx.packageName) else emptyMap()
+        main.post { usageAccess = ua; running = run }
+    }
+
+    /** Live current and voltage for the power card; read every couple of seconds only while that card is on screen. */
+    var liveCurrentRaw by mutableStateOf(0)
+    fun readLivePower() = io.execute {
+        val c = collector.currentNowRaw(); val v = collector.voltage(); val b = collector.battery(); val left = if (b.plugged) collector.chargeTimeRemainingMs() else null
+        main.post { liveCurrentRaw = c; voltage = v; battery = b; chargeLeftMs = left }
+    }
+
+    fun setChargeLimits(low: Int? = null, high: Int? = null, heat: Int? = null) = updatePrefs {
+        it.copy(chargeLow = (low ?: it.chargeLow).coerceIn(5, 50), chargeHigh = (high ?: it.chargeHigh).coerceIn(60, 100),
+            heatLimit = (heat ?: it.heatLimit).coerceIn(35, 50))
+    }
+
+    /** Writes the battery history as CSV to a file the user picked in the system "save" screen. */
+    fun exportBatteryCsv(uri: android.net.Uri, done: (Boolean) -> Unit) = io.execute {
+        val ok = runCatching {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { w ->
+                w.write("time,level_percent,charging,temperature_c"); w.newLine()
+                db.batterySamples(0).forEach { s -> w.write("${fmt.format(java.util.Date(s.time))},${s.level},${if (s.plugged) 1 else 0},${s.tempC}"); w.newLine() }
+            }
+        }.isSuccess
+        main.post { done(ok) }
+    }
+
+    fun setLinkCheck(on: Boolean) { linkCheckOnOpen = on; io.execute { db.setFlag(LINK_ON_OPEN, on) } }
+
+    /**
+     * Called when Veyl's window gains focus (Android allows clipboard reads only then). Reads the clip only if it
+     * is new and may hold a link, so the system "pasted from clipboard" notice is not shown for every copy.
+     */
+    fun checkClipboardOnOpen() {
+        if (!linkCheckOnOpen) return
+        val ts = app.veyl.system.LinkScanner.newClipMayHoldLink(ctx, db.getLong(CLIP_SEEN) ?: -1L) ?: return
+        db.putLong(CLIP_SEEN, ts)
+        val text = app.veyl.system.LinkScanner.clipText(ctx) ?: return
+        val v = app.veyl.system.LinkScanner.guard(ctx).checkText(text.take(20_000))
+        if (v.any { it.level != app.veyl.core.LinkLevel.SAFE }) linkAlert = v
     }
 
     companion object {
+        const val LINK_ON_OPEN = "link_check_on_open"
+        const val CLIP_SEEN = "clip_seen_ts"
         @Volatile private var instance: VeylState? = null
         /** One state holder per process, so Activity recreation does not leak executors. */
         fun get(ctx: Context): VeylState = instance ?: synchronized(this) { instance ?: VeylState(ctx.applicationContext).also { instance = it } }

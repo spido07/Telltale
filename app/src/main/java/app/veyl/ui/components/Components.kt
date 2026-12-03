@@ -1,6 +1,25 @@
 package app.veyl.ui.components
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import app.veyl.ui.LocalMotion
+import app.veyl.ui.animatedTarget
+import app.veyl.ui.countUp
+import app.veyl.ui.finitePulse
+import app.veyl.ui.loopWhile
+import app.veyl.ui.pressClick
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,14 +66,30 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun Ring(progress: Float, colors: List<Color>, track: Color, size: Dp, stroke: Dp, content: @Composable () -> Unit) {
+/**
+ * Progress ring. It sweeps in from empty on first show and glides to each new value. [pulse] sends a few
+ * expanding halos (an alert); [spin] runs a light comet around the ring while something is happening (checking,
+ * charging). All of it is drawn in the draw phase and stops in Battery Saver.
+ */
+fun Ring(progress: Float, colors: List<Color>, track: Color, size: Dp, stroke: Dp, pulse: Boolean = false, spin: Boolean = false,
+         content: @Composable () -> Unit) {
+    val p by animatedTarget(progress.coerceIn(0.02f, 1f), 1200)
+    val halo by finitePulse(pulse, pulse, times = 3, periodMs = 1400)
+    val turn by loopWhile(spin, 1600)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val s = Stroke(stroke.toPx(), cap = StrokeCap.Round)
             val inset = stroke.toPx() / 2
             val arcSize = androidx.compose.ui.geometry.Size(this.size.width - 2 * inset, this.size.height - 2 * inset)
+            if (halo > 0f) drawCircle(colors.first().copy(alpha = 0.45f * (1f - halo)), radius = this.size.minDimension / 2 * (0.92f + 0.22f * halo),
+                style = Stroke(stroke.toPx() * (1.2f - halo)))
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = s)
-            drawArc(Brush.sweepGradient(colors), -90f, 360f * progress.coerceIn(0.02f, 1f), false, Offset(inset, inset), arcSize, style = s)
+            drawArc(Brush.sweepGradient(colors), -90f, 360f * p, false, Offset(inset, inset), arcSize, style = s)
+            if (spin) {
+                val start = -90f + 360f * turn
+                drawArc(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.6f), Color.Transparent)),
+                    start, 50f, false, Offset(inset, inset), arcSize, style = s)
+            }
         }
         content()
     }
@@ -94,22 +129,39 @@ fun relTime(t: Long, now: Long = System.currentTimeMillis()): String {
 @Composable
 fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
+    val motion = LocalMotion.current
     val alert = e.severity == Severity.ALERT
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(if (motion) 250 else 0), label = "chevron")
+    val dot by finitePulse(e.key, alert && System.currentTimeMillis() - e.time < 3_600_000, times = 4, periodMs = 1200)
     val shape = RoundedCornerShape(22.dp)
     var m = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape)
     m = if (alert) m.background(Brush.horizontalGradient(listOf(Sev.redBg, MaterialTheme.colorScheme.surfaceContainer)))
         .border(1.dp, Sev.red.copy(alpha = 0.3f), shape)
     else m.background(MaterialTheme.colorScheme.surfaceContainer)
-    Row(m.clickable { open = !open }.padding(12.dp).animateContentSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppIcon(icon, label)
+    Row(m.pressClick { open = !open }.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box {
+            AppIcon(icon, label)
+            // A fresh alert (last hour) breathes a red dot a few times so it catches the eye, then rests.
+            if (alert) Canvas(Modifier.size(12.dp).align(Alignment.TopEnd)) {
+                if (dot > 0f) drawCircle(Sev.red.copy(alpha = 0.5f * (1f - dot)), radius = this.size.minDimension / 2 * (1f + dot))
+                drawCircle(Sev.red, radius = this.size.minDimension / 3)
+            }
+        }
         Column(Modifier.weight(1f)) {
-            Text(e.title, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.Top) {
+                Text(e.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.ExpandMore, if (open) "Hide details" else "Show details", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn })
+            }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SeverityChip(e.severity)
                 Text(relTime(e.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (open) {
+            AnimatedVisibility(open,
+                enter = if (motion) expandVertically(tween(260)) + fadeIn(tween(260, 60)) else EnterTransition.None,
+                exit = if (motion) shrinkVertically(tween(200)) + fadeOut(tween(120)) else ExitTransition.None) {
+              Column {
                 Spacer(Modifier.height(8.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp)) {
                     Text(e.details.ifBlank { "No extra details." }, style = MaterialTheme.typography.bodySmall,
@@ -120,6 +172,7 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
                             modifier = Modifier.clickable { onOpen() })
                     }
                 }
+              }
             }
         }
     }
@@ -127,6 +180,8 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
 
 @Composable
 fun LineChart(values: List<Pair<Long, Float>>, color: Color, height: Dp = 80.dp, minY: Float = 0f, maxY: Float = 100f) {
+    val reveal by animatedTarget(if (values.size < 2) 0f else 1f, 1400, 150)
+    val tip by finitePulse(values.lastOrNull()?.first, values.size >= 2, times = 3, periodMs = 1500)
     Canvas(Modifier.fillMaxWidth().height(height)) {
         if (values.size < 2) return@Canvas
         val t0 = values.first().first; val t1 = values.last().first
@@ -135,8 +190,15 @@ fun LineChart(values: List<Pair<Long, Float>>, color: Color, height: Dp = 80.dp,
             size.height - ((p.second - minY) / (maxY - minY)).coerceIn(0f, 1f) * size.height)
         val line = Path().apply { values.forEachIndexed { i, p -> val o = pt(p); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
         val fill = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
-        drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.35f), Color.Transparent)))
-        drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        clipRect(right = size.width * reveal) {
+            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.35f), Color.Transparent)))
+            drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        }
+        if (reveal >= 0.999f) {
+            val end = pt(values.last())
+            if (tip > 0f) drawCircle(color.copy(alpha = 0.4f * (1f - tip)), radius = 4.dp.toPx() + 10.dp.toPx() * tip, center = end)
+            drawCircle(color, radius = 4.dp.toPx(), center = end)
+        }
     }
 }
 
@@ -154,7 +216,9 @@ fun SectionLabel(text: String) {
 @Composable
 fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+        val m = Regex("""^(\d+)(.*)$""").find(value)
+        val shown = if (m != null) "${countUp(m.groupValues[1].toInt())}${m.groupValues[2]}" else value
+        Text(shown, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

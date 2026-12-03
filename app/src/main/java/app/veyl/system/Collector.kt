@@ -31,7 +31,8 @@ class Collector(private val ctx: Context) : Source {
     }.getOrDefault(false)
 
     override fun snapshot(): Map<String, AppSnapshot> {
-        val pkgs = pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+        val pkgs = if (android.os.Build.VERSION.SDK_INT >= 33) pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+            else @Suppress("DEPRECATION") pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
         val accessibility = runCatching {
             ctx.getSystemService(AccessibilityManager::class.java)
                 .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
@@ -123,11 +124,32 @@ class Collector(private val ctx: Context) : Source {
         val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val plugged = (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         val temp = (i?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
-        return BatterySample(System.currentTimeMillis(), if (level >= 0) level * 100 / scale else 0, plugged, temp)
+        val charge = app.veyl.core.HealthMath.normalizeUah(chargeCounterUah()) ?: -1L
+        return BatterySample(System.currentTimeMillis(), if (level >= 0) level * 100 / scale else 0, plugged, temp, charge)
     }
+
+    /**
+     * The phone's own battery health in percent (Android 14+), only where it reports one; null otherwise.
+     * BatteryManager.BATTERY_PROPERTY_STATE_OF_HEALTH (10) is readable only with BATTERY_STATS on most phones.
+     */
+    fun systemHealthPercent(): Int? = if (android.os.Build.VERSION.SDK_INT < 34) null else runCatching {
+        ctx.getSystemService(BatteryManager::class.java).getIntProperty(10).takeIf { it in 1..100 }
+    }.getOrNull()
+
+    /** Capacity when new from Android's power profile (no permission). Rejects the 1000 mAh placeholder some phones ship. */
+    fun powerProfileMah(): Int? = runCatching {
+        val c = Class.forName("com.android.internal.os.PowerProfile")
+        val p = c.getConstructor(android.content.Context::class.java).newInstance(ctx)
+        (c.getMethod("getBatteryCapacity").invoke(p) as Double).toInt().takeIf { it in 1500..20_000 }
+    }.getOrNull()
 
     fun voltage(): Double? = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)?.takeIf { it > 0 }?.let { it / 1000.0 }
+
+    /** Battery current right now (µA or mA depending on the phone; see LivePower). 0 when unknown. */
+    fun currentNowRaw(): Int = runCatching {
+        ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+    }.getOrDefault(0).let { if (it == Int.MIN_VALUE) 0 else it }
 
     fun chargeTimeRemainingMs(): Long? =
         ctx.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining().takeIf { it > 0 }
@@ -153,6 +175,14 @@ class Collector(private val ctx: Context) : Source {
         } finally { runCatching { stats.javaClass.getMethod("close").invoke(stats) } }
     }.getOrNull()
 
+    /** Each app's battery use since the last full charge, by package (shared-uid apps count under their first package). */
+    override fun appPower(): Map<String, Double>? {
+        val (_, uids) = usageStats() ?: return null
+        return uids.filter { it.second > 0.05 }.mapNotNull { (uid, mah) ->
+            pm.getPackagesForUid(uid)?.firstOrNull()?.let { it to mah }
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+    }
+
     /** Design capacity in mAh; null if the phone does not report it. */
     fun designCapacityMah(): Int? = usageStats()?.first?.takeIf { it > 0 }?.toInt()
 
@@ -168,7 +198,7 @@ class Collector(private val ctx: Context) : Source {
             BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
             else -> "Unknown"
         }
-        val cycles = i?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1)?.takeIf { it > 0 }
+        val cycles = if (android.os.Build.VERSION.SDK_INT < 34) null else i?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1)?.takeIf { it > 0 }
         return cond to cycles
     }
 
@@ -181,6 +211,67 @@ class Collector(private val ctx: Context) : Source {
             labelOf(pkg) to mah * 100.0 / cap
         }
     }
+
+    /** True when the user switched on Usage access for Veyl in phone settings. */
+    fun usageAccess(): Boolean = runCatching {
+        ctx.getSystemService(AppOpsManager::class.java)
+            .unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName) == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+
+    /** Foreground-service starts and stops of the last [hours] hours, from Android's usage history. */
+    fun serviceEvents(hours: Int = 72): List<app.veyl.core.ServiceEvent> = runCatching {
+        val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+        val now = System.currentTimeMillis()
+        val q = usm.queryEvents(now - hours * 3_600_000L, now)
+        val e = android.app.usage.UsageEvents.Event()
+        buildList {
+            while (q.hasNextEvent()) {
+                q.getNextEvent(e)
+                when (e.eventType) {
+                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_START -> add(app.veyl.core.ServiceEvent(e.packageName, true, e.timeStamp))
+                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_STOP -> add(app.veyl.core.ServiceEvent(e.packageName, false, e.timeStamp))
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    /**
+     * From the last [minutes] of usage history: the app on screen now (null if unknown) and the apps running a
+     * foreground service now. Needs Usage access; without it both are empty.
+     */
+    fun liveApps(minutes: Int = 30): Pair<String?, Set<String>> = runCatching {
+        val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+        val now = System.currentTimeMillis()
+        val q = usm.queryEvents(now - minutes * 60_000L, now + 1_000)
+        val e = android.app.usage.UsageEvents.Event()
+        var top: String? = null
+        val services = HashSet<String>()
+        while (q.hasNextEvent()) {
+            q.getNextEvent(e)
+            when (e.eventType) {
+                android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> top = e.packageName
+                android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> if (top == e.packageName) top = null
+                android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_START -> services += e.packageName
+                android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_STOP -> services -= e.packageName
+            }
+        }
+        top to services
+    }.getOrDefault(null to emptySet())
+
+    /** True when [pkg] holds [permission] right now. */
+    fun holds(pkg: String, permission: String): Boolean =
+        runCatching { pm.checkPermission(permission, pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+
+    /** When each app was last on screen, over the last [days] days. */
+    fun lastUsed(days: Int = 60): Map<String, Long> = runCatching {
+        val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+        val now = System.currentTimeMillis()
+        usm.queryAndAggregateUsageStats(now - days * 86_400_000L, now).mapValues { it.value.lastTimeUsed }
+    }.getOrDefault(emptyMap())
+
+    fun installTimes(pkgs: Collection<String>): Map<String, Long> = pkgs.mapNotNull { p ->
+        runCatching { p to pm.getPackageInfo(p, 0).firstInstallTime }.getOrNull()
+    }.toMap()
 
     override fun labelOf(pkg: String): String = labels[pkg]
         ?: runCatching { pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString() }.getOrNull()

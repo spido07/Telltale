@@ -1,0 +1,27 @@
+# Draft for fdroiddata (metadata/app.veyl.yml). Open a merge request at gitlab.com/fdroid/fdroiddata with this file.
+Categories:
+  - Security
+  - System
+License: GPL-3.0-or-later
+AuthorName: spido07
+SourceCode: https://github.com/spido07/Veyl
+IssueTracker: https://github.com/spido07/Veyl/issues
+Changelog: https://github.com/spido07/Veyl/releases
+
+AutoName: Veyl
+
+RepoType: git
+Repo: https://github.com/spido07/Veyl.git
+
+Builds:
+  - versionName: '2.0'
+    versionCode: 7
+    commit: v2.0
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: '2.0'
+CurrentVersionCode: 7

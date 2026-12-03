@@ -2,6 +2,7 @@
 
 package app.veyl.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -77,9 +80,16 @@ private val CATS: List<Triple<String, ImageVector, String>> = listOf(
 
 private enum class Sort(val label: String) { ACCESS("Most access"), RECENT("Recently changed"), SIDELOADED("Sideloaded"), ALL("A–Z") }
 
-private fun weekAlerts(s: VeylState, pkg: String): Int {
+private fun weekAlerts(s: VeylState, pkg: String): Int = weekAlertCounts(s.events)[pkg] ?: 0
+
+/** Alerts per app in the last 7 days, counted once per event list instead of once per row and frame. */
+private var weekCache: Pair<List<app.veyl.core.Event>, Map<String, Int>>? = null
+private fun weekAlertCounts(events: List<app.veyl.core.Event>): Map<String, Int> {
+    weekCache?.let { if (it.first === events) return it.second }
     val since = System.currentTimeMillis() - 7 * 86_400_000L
-    return s.events.count { it.pkg == pkg && it.kind == "access" && it.severity == Severity.ALERT && it.time >= since }
+    val m = events.filter { it.pkg != null && (it.kind == "access" || it.kind == "sensor") && it.severity == Severity.ALERT && it.time >= since }.groupingBy { it.pkg!! }.eachCount()
+    weekCache = events to m
+    return m
 }
 
 private fun scoreColor(score: Int) = when { score >= 80 -> Sev.green; score >= 50 -> Sev.amber; else -> Sev.red }
@@ -89,18 +99,22 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(Sort.ACCESS) }
     // User-installed apps, plus any app (system included) holding a sensitive permission.
-    val launchable = s.apps.values.filter { a -> a.installer != null || PrivacyScore.sensitiveGranted(a).isNotEmpty() }
-    val lastChange = s.events.filter { it.pkg != null }.groupBy { it.pkg!! }.mapValues { (_, v) -> v.maxOf { it.time } }
-    val list = launchable.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }.let { l ->
+    val launchable = remember(s.apps) { s.apps.values.filter { a -> a.installer != null || PrivacyScore.sensitiveGranted(a).isNotEmpty() } }
+    val lastChange = remember(s.events) { s.events.filter { it.pkg != null }.groupBy { it.pkg!! }.mapValues { (_, v) -> v.maxOf { it.time } } }
+    val bgTitles = remember(s.events) { s.events.filter { it.pkg != null && it.severity == Severity.ALERT && (it.kind == "access" || it.kind == "sensor") }.groupBy({ it.pkg!! }, { it.title }) }
+    val list = remember(launchable, query, sort, s.events) { launchable.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }.let { l ->
         when (sort) {
             Sort.ACCESS -> l.sortedBy { PrivacyScore.score(it, weekAlerts(s, it.pkg)) }
             Sort.RECENT -> l.filter { it.pkg in lastChange }.sortedByDescending { lastChange[it.pkg] }
             Sort.SIDELOADED -> l.filter { it.installer != null && !Rules.isTrustedInstaller(it.installer) }.sortedBy { it.label.lowercase() }
             Sort.ALL -> l.sortedBy { it.label.lowercase() }
         }
-    }
+    } }
+    val seen = remember { SeenKeys() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item { Text("Apps", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)) }
+        item { RunningNowCard(s) }
+        item { SleepingAppsCard(s, openApp) }
         item {
             TextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search ${s.apps.size} apps") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = RoundedCornerShape(50),
@@ -112,11 +126,11 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit) {
                 items(Sort.entries) { o -> FilterChip(sort == o, { sort = o }, { Text(o.label) }, shape = RoundedCornerShape(50)) }
             }
         }
-        items(list, key = { it.pkg }) { a ->
+        itemsIndexed(list, key = { _, it -> it.pkg }) { i, a ->
             val score = PrivacyScore.score(a, weekAlerts(s, a.pkg))
             val granted = PrivacyScore.sensitiveGranted(a)
-            val bgCats = s.events.filter { it.pkg == a.pkg && it.severity == Severity.ALERT && it.kind == "access" }.map { it.title }
-            Row(Modifier.fillMaxWidth().clickable { openApp(a.pkg) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val bgCats = bgTitles[a.pkg].orEmpty()
+            Row(Modifier.animateItem().enterOnce(seen, a.pkg, i).fillMaxWidth().pressClick { openApp(a.pkg) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(s.icon(a.pkg), a.label)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(a.label, style = MaterialTheme.typography.titleMedium)
@@ -147,8 +161,9 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
     val a: AppSnapshot = s.apps[pkg] ?: run { back(); return }
     val ctx = LocalContext.current
     val score = PrivacyScore.score(a, weekAlerts(s, pkg))
-    val history = s.events.filter { it.pkg == pkg }
+    val history = remember(s.events, pkg) { s.events.filter { it.pkg == pkg } }
     val granted = PrivacyScore.sensitiveGranted(a)
+    val trusted = pkg in s.trusted
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,6 +193,20 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
                     granted.isEmpty() -> "This app has no sensitive permissions."
                     else -> "It holds ${granted.size} sensitive permission${if (granted.size == 1) "" else "s"}: ${granted.joinToString()}."
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .clickable { s.setTrusted(pkg, !trusted) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (trusted) Icons.Rounded.VerifiedUser else Icons.Rounded.Shield, null, Modifier.size(22.dp),
+                    tint = if (trusted) Sev.green else MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Trusted app", style = MaterialTheme.typography.titleSmall)
+                    Text(if (trusted) "Still recorded here, but no notifications about its data use or new permissions. Powerful access still alerts."
+                        else "Turn on for apps you rely on, like your phone or contacts app, to stop their notifications.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Switch(trusted, { s.setTrusted(pkg, it) })
             }
         }
         item { SectionLabel("Access") }

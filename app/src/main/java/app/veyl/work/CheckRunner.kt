@@ -37,6 +37,8 @@ interface Source {
     fun isSystem(pkg: String): Boolean
     /** Each app's battery use since the last full charge (mAh, needs BATTERY_STATS); null if unreadable. */
     fun appPower(): Map<String, Double>? = null
+    /** Phone-wide security settings and heat right now; null if unreadable. */
+    fun securityState(): app.veyl.core.SecurityState? = null
 }
 
 /** Developer permissions granted once over adb: GET_APP_OPS_STATS (access history) and BATTERY_STATS (battery usage). */
@@ -75,7 +77,11 @@ class CheckRunner(
         store.prune(now - NINETY_DAYS)
         if (source.grants().batteryStats) events += powerReading(now)
 
+        val security = runCatching { source.securityState() }.getOrNull()
+        if (security != null) events += app.veyl.core.SecurityWatch.diff(app.veyl.core.SecurityState.decode(store.getLong(SECURITY)), security, now)
+
         val stored = store.insertIfNew(events)
+        if (security != null) store.putLong(SECURITY, security.encode())
         // Only now: if the process dies before this point, the next check re-diffs and reports the change.
         store.saveSnapshot(snap)
         val lastCheck = store.getLong(LAST_CHECK)
@@ -123,6 +129,7 @@ class CheckRunner(
         const val ACCESS_FLOOR = "access_floor"
         const val LAST_CHECK = "last_check"
         const val LAST_POWER = "last_power"
+        const val SECURITY = "security_state"
         const val POWER_EVERY = 10 * 60_000L
         const val POWER_APPS = 40
         const val POWER_KEEP = 15 * 86_400_000L

@@ -121,6 +121,8 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                 Toggle("Respect silent mode", "Off: the warning plays even on Silent or Do Not Disturb, like an alarm.", s.respectSilent, s::changeRespectSilent)
             }
         }
+        item { SectionLabel("Charge alarms") }
+        item { ChargeAlarmsCard(s) }
         item { SectionLabel("Warning sound") }
         item {
             Group {
@@ -136,6 +138,7 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
         }
         item { SectionLabel("Appearance") }
         item { Group { Appearance() } }
+        item { Group { Toggle("Button sounds", "A soft click on Fix, Manage, Stop and Check now.", s.buttonSounds, s::changeButtonSounds) } }
         item { SectionLabel("Link Guard") }
         item {
             Group {

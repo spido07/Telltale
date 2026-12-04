@@ -63,6 +63,7 @@ private fun Card(content: @Composable () -> Unit) {
 @Composable
 fun RunningNowCard(s: VeylState) {
     val ctx = LocalContext.current
+    val click = rememberClick()
     // Fresh when the tab opens and every 15 s while it stays open (cheap: one read of the usage history).
     LaunchedEffect(Unit) { while (true) { s.refreshRunning(); delay(15_000) } }
     Card {
@@ -98,43 +99,7 @@ fun RunningNowCard(s: VeylState) {
                     Text((if (pkg in s.trusted) "Trusted · " else "") + "running ${since(t)}", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                OutlinedButton(onClick = { openAppInfo(ctx, pkg) }, shape = RoundedCornerShape(50)) { Text("Stop", color = Sev.red) }
-            }
-        }
-    }
-}
-
-/** Apps not opened for 30+ days that still hold camera, location, SMS or similar: good candidates to remove. */
-@Composable
-fun SleepingAppsCard(s: VeylState, openApp: (String) -> Unit) {
-    if (!s.usageAccess || s.sleeping.isEmpty()) return
-    val ctx = LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    val turn by animatedTarget(if (open) 180f else 0f, 250)
-    Card {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Bedtime, null, tint = Sev.amber, modifier = Modifier.size(20.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("${s.sleeping.size} sleeping app${if (s.sleeping.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium)
-                Text("Not opened for a month, yet still allowed to use private data.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Rounded.ExpandMore, if (open) "Hide" else "Show", Modifier.graphicsLayer { rotationZ = turn })
-        }
-        AnimatedVisibility(open) {
-            Column {
-                s.sleeping.forEach { a ->
-                    val label = s.apps[a.pkg]?.label ?: a.pkg
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp).clickable { openApp(a.pkg) }, verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(s.icon(a.pkg), label, 36.dp)
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                            Text("${a.idleDays} days unused · ${a.permissions.joinToString()}", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                        }
-                        OutlinedButton(onClick = { openAppInfo(ctx, a.pkg) }, shape = RoundedCornerShape(50)) { Text("Review") }
-                    }
-                }
+                OutlinedButton(onClick = { click(); openAppInfo(ctx, pkg) }, shape = RoundedCornerShape(50)) { Text("Stop", color = Sev.red) }
             }
         }
     }
@@ -144,20 +109,19 @@ fun SleepingAppsCard(s: VeylState, openApp: (String) -> Unit) {
 private val kindWord = mapOf("PHOTOS" to "photos", "VIDEOS" to "videos", "CAMERA" to "camera", "MIC" to "microphone",
     "SMS" to "SMS", "CALL_LOG" to "call log", "CONTACTS" to "contacts", "LOCATION" to "location", "CLIPBOARD" to "clipboard")
 
-/** Your week in privacy: which apps reached for private data most in the last 7 days, from Veyl's own records. */
+/** The week, inside the Today card: which apps reached for private data most in the last 7 days, from Veyl's own records. */
 @Composable
-fun WeeklySummaryCard(s: VeylState) {
+fun WeekSection(s: VeylState) {
     val week = remember(s.events) { app.veyl.core.WeeklySummary.of(s.events, System.currentTimeMillis()) }
     // Trusted apps (the phone's own and the ones you trust) are left out, so the list shows apps worth a look.
     val trusted = s.trusted
     val shown = remember(week, trusted) { week.apps.filter { it.pkg !in trusted } }
     val hidden = week.apps.size - shown.size
     var open by remember { mutableStateOf(false) }
-    Card {
+    Column {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(androidx.compose.material.icons.Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text("Your week in privacy", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f)) {
+                Text("This week", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(if (week.total == 0) "No app touched your private data in the last 7 days."
                     else "${week.total} private-data use${if (week.total == 1) "" else "s"} by ${week.apps.size} app${if (week.apps.size == 1) "" else "s"} · " +
                         "${week.alerts} alert${if (week.alerts == 1) "" else "s"} · ${week.installs} new app${if (week.installs == 1) "" else "s"}",

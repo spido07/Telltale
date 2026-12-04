@@ -9,7 +9,7 @@ object SnapshotDiff {
 
     fun diff(old: Map<String, AppSnapshot>?, new: Map<String, AppSnapshot>, now: Long, isSystem: (String) -> Boolean = { false }): List<Event> {
         if (old == null) return listOf(
-            Event(now, Severity.NORMAL, "baseline", null, "Veyl started watching ${new.size} apps",
+            Event(now, Severity.NORMAL, "baseline", null, "Veyl checked your ${new.size} apps",
                 "From now on, every change is recorded here.", "baseline")
         )
         val out = ArrayList<Event>()

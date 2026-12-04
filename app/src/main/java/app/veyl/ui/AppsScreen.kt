@@ -95,7 +95,7 @@ private fun weekAlertCounts(events: List<app.veyl.core.Event>): Map<String, Int>
 private fun scoreColor(score: Int) = when { score >= 80 -> Sev.green; score >= 50 -> Sev.amber; else -> Sev.red }
 
 @Composable
-fun AppsScreen(s: VeylState, openApp: (String) -> Unit) {
+fun AppsScreen(s: VeylState, openApp: (String) -> Unit, openAccess: (app.veyl.core.AccessKind?) -> Unit = {}) {
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(Sort.ACCESS) }
     // User-installed apps, plus any app (system included) holding a sensitive permission.
@@ -114,7 +114,7 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item { Text("Apps", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)) }
         item { RunningNowCard(s) }
-        item { SleepingAppsCard(s, openApp) }
+        if (s.loaded) item { Box(Modifier.padding(bottom = 12.dp)) { AccessSummaryCard(s, openAccess) } }
         item {
             TextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search ${s.apps.size} apps") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = RoundedCornerShape(50),

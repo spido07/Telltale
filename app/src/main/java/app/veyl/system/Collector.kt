@@ -143,6 +143,28 @@ class Collector(private val ctx: Context) : Source {
         (c.getMethod("getBatteryCapacity").invoke(p) as Double).toInt().takeIf { it in 1500..20_000 }
     }.getOrNull()
 
+    /** Phone-wide security settings for the Device Check: all public, read-only. */
+    fun deviceFacts(): app.veyl.core.DeviceFacts {
+        val cr = ctx.contentResolver
+        fun global(name: String) = runCatching { Settings.Global.getInt(cr, name, 0) == 1 }.getOrDefault(false)
+        return app.veyl.core.DeviceFacts(
+            screenLock = runCatching { ctx.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure }.getOrDefault(true),
+            securityPatch = android.os.Build.VERSION.SECURITY_PATCH.orEmpty(),
+            developerOptions = global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED),
+            usbDebugging = global(Settings.Global.ADB_ENABLED),
+        )
+    }
+
+    override fun securityState(): app.veyl.core.SecurityState =
+        app.veyl.core.SecurityState.of(deviceFacts(), runCatching { ctx.getSystemService(android.os.PowerManager::class.java).currentThermalStatus }.getOrDefault(0))
+
+    /** Storage and memory right now, for Device Check's health warnings. */
+    fun healthFacts(): app.veyl.core.HealthFacts {
+        val stat = runCatching { android.os.StatFs(android.os.Environment.getDataDirectory().path) }.getOrNull()
+        val mem = android.app.ActivityManager.MemoryInfo().also { m -> runCatching { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(m) } }
+        return app.veyl.core.HealthFacts(stat?.availableBytes ?: 0, stat?.totalBytes ?: 0, mem.availMem, mem.totalMem, mem.lowMemory)
+    }
+
     fun voltage(): Double? = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)?.takeIf { it > 0 }?.let { it / 1000.0 }
 

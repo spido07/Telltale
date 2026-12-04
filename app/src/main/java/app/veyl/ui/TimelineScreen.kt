@@ -14,7 +14,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import app.veyl.core.DailyBrief
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -58,7 +58,19 @@ import androidx.compose.ui.unit.dp
 import app.veyl.alert.HeroState
 import app.veyl.core.ChargeEstimator
 import app.veyl.core.Event
+import app.veyl.core.AccessReview
+import app.veyl.core.CheckStatus
+import app.veyl.core.Overview
+import app.veyl.core.OverviewKind
+import app.veyl.core.OverviewLine
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storage
 import app.veyl.core.Severity
+import app.veyl.core.matches
 import app.veyl.data.Filter
 import app.veyl.ui.components.EventCard
 import app.veyl.ui.components.Ring
@@ -73,13 +85,6 @@ private fun startOfToday(): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
-fun Event.matches(f: Filter) = when (f) {
-    Filter.ALL -> true
-    Filter.ALERTS -> severity == Severity.ALERT
-    Filter.BACKGROUND -> (kind == "access" || kind == "sensor") && title.contains("in the background")
-    Filter.PERMISSIONS -> kind in setOf("grant", "revoke", "special_on", "special_off")
-    Filter.APPS -> kind in setOf("install", "update", "uninstall")
-}
 
 private val dayFormat = SimpleDateFormat("EEEE, d MMM", Locale.getDefault())
 
@@ -93,15 +98,13 @@ private fun dayLabel(t: Long, today: Long): String = when {
 private class TimelineData(events: List<Event>, filter: Filter, val today: Long) {
     val todayEvents = events.filter { it.time >= today }
     val alerts = todayEvents.count { it.severity == Severity.ALERT }
-    val appsChanged = todayEvents.count { it.kind in setOf("install", "update", "uninstall") }
-    val permsChanged = todayEvents.count { it.kind in setOf("grant", "revoke", "special_on", "special_off") }
-    val background = todayEvents.count { it.matches(Filter.BACKGROUND) }
     val readErrorToday = todayEvents.any { it.kind == "read_error" }
+    val counts = app.veyl.core.filterCounts(todayEvents)
     val groups: List<Pair<String, List<Event>>> = events.filter { it.matches(filter) }.groupBy { dayLabel(it.time, today) }.toList()
 }
 
 @Composable
-fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> Unit, openLinks: () -> Unit = {}) {
+fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> Unit, openLinks: () -> Unit = {}, openDevice: () -> Unit = {}, openApps: () -> Unit = {}) {
     var filter by remember { mutableStateOf(Filter.ALL) }
     val today = startOfToday()
     val data = remember(s.events, filter, today) { TimelineData(s.events, filter, today) }
@@ -109,6 +112,7 @@ fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> U
     val alerts = data.alerts
     val seen = remember { SeenKeys() }
     val spin by loopWhile(s.checking, 900)
+    val click = rememberClick()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
@@ -123,17 +127,21 @@ fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> U
                     Text("Privacy Guard", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = openLinks) { Icon(Icons.Rounded.Link, "Link Guard") }
-                IconButton(onClick = { s.refresh(runCheck = true) }, enabled = !s.checking) {
+                IconButton(onClick = { click(); s.refresh(runCheck = true) }, enabled = !s.checking) {
                     Icon(Icons.Rounded.Refresh, if (s.checking) "Checking" else "Check now", Modifier.graphicsLayer { rotationZ = 360f * spin })
                 }
             }
         }
         item {
             val state = if (!s.loaded) null else HeroState.of(alerts, s.grants.accessHistory, data.readErrorToday)
-            Box(Modifier.riseIn(60)) { Hero(s, alerts, state, openBattery) }
+            Box(Modifier.riseIn(60)) { Hero(s, alerts, state) { k -> when (k) {
+                OverviewKind.ALERTS -> filter = Filter.ALERTS
+                OverviewKind.SECURITY, OverviewKind.PHONE -> openDevice()
+                OverviewKind.APPS -> openApps()
+                OverviewKind.BATTERY -> openBattery()
+            } } }
         }
-        if (s.loaded) item { Box(Modifier.riseIn(160)) { BriefCard(s, todayEvents) } }
-        if (s.loaded) item { Box(Modifier.padding(top = 12.dp).riseIn(190)) { WeeklySummaryCard(s) } }
+        if (s.loaded && s.deviceReport != null) item { Box(Modifier.padding(top = 12.dp)) { DeviceCheckCard(s, openDevice) } }
         if (s.loaded && !s.neverSleeping) item {
             // Without this exemption the phone may pause the 15-minute check, so alerts only arrive when Veyl is opened.
             val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -152,24 +160,24 @@ fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> U
                 Text(" ›", style = MaterialTheme.typography.titleLarge, color = Sev.amber)
             }
         }
-        if (s.loaded && !s.grants.accessHistory) item { Box(Modifier.padding(top = 12.dp)) { PrivacyDashboardCard() } }
-        item {
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat(data.appsChanged.toString(), "apps changed", Modifier.weight(1f).riseIn(220))
-                Stat(data.permsChanged.toString(), "permissions changed", Modifier.weight(1f).riseIn(280))
-                Stat(data.background.toString(), "background accesses", Modifier.weight(1f).riseIn(340))
-            }
-        }
+        item { Spacer(Modifier.height(12.dp)) }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 items(Filter.entries) { f ->
                     FilterChip(selected = filter == f, onClick = { filter = f },
-                        label = { Text(f.name.lowercase().replaceFirstChar { it.uppercase() }) }, shape = RoundedCornerShape(50))
+                        label = { Text(f.name.lowercase().replaceFirstChar { it.uppercase() } + (data.counts[f]?.takeIf { f != Filter.ALL && it > 0 }?.let { " · $it" } ?: "")) },
+                        shape = RoundedCornerShape(50))
                 }
             }
         }
         if (data.groups.isEmpty()) item {
-            Text(if (s.checking) "Checking your phone…" else "Nothing here yet.", style = MaterialTheme.typography.bodyMedium,
+            Text(if (s.checking) "Checking your phone…" else when (filter) {
+                Filter.ALERTS -> "Nothing important has happened."
+                Filter.BACKGROUND -> "No app used your private data in the background."
+                Filter.PERMISSIONS -> "No permission has changed yet."
+                Filter.APPS -> "No app has been installed, updated or removed yet."
+                Filter.ALL -> "Nothing here yet."
+            }, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
         }
         data.groups.forEach { (day, list) ->
@@ -189,7 +197,8 @@ fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> U
 }
 
 @Composable
-private fun Hero(s: VeylState, alerts: Int, state: HeroState?, openBattery: () -> Unit) {
+private fun Hero(s: VeylState, alerts: Int, state: HeroState?, go: (OverviewKind) -> Unit) {
+    val click = rememberClick()
     val motionAllowed = LocalMotion.current
     val shape = RoundedCornerShape(30.dp)
     val sweep by animatedTarget(1f, 1500, 450) // one light sweep across the card when it appears
@@ -217,7 +226,7 @@ private fun Hero(s: VeylState, alerts: Int, state: HeroState?, openBattery: () -
                 pulse = state == HeroState.ALERTS, spin = s.checking) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(when (state) { HeroState.ALERTS -> "${countUp(alerts, 700)}"; HeroState.CLEAR, HeroState.BASIC -> "✓"; null -> "…"; else -> "!" }, style = MaterialTheme.typography.displayMedium)
-                    Text(when (state) { HeroState.ALERTS -> "ALERTS"; HeroState.CLEAR -> "CLEAR"; HeroState.CANT_READ -> "CHECK"; HeroState.BASIC -> "LIVE"; null -> "LOADING" },
+                    Text(when (state) { HeroState.ALERTS -> "ALERTS"; HeroState.CLEAR -> "CLEAR"; HeroState.CANT_READ -> "CHECK"; HeroState.BASIC -> "CLEAR"; null -> "LOADING" },
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -230,7 +239,7 @@ private fun Hero(s: VeylState, alerts: Int, state: HeroState?, openBattery: () -
                 Text(when (state) {
                     HeroState.ALERTS -> if (alerts == 1) "1 thing needs your attention today" else "$alerts things need your attention today"
                     HeroState.CANT_READ -> "Couldn't read access history today"
-                    HeroState.BASIC -> "Camera and mic are watched live"
+                    HeroState.BASIC -> "All clear today"
                     HeroState.CLEAR -> "All clear today"
                     null -> "Checking your phone…"
                 }, style = MaterialTheme.typography.headlineSmall)
@@ -249,7 +258,7 @@ private fun Hero(s: VeylState, alerts: Int, state: HeroState?, openBattery: () -
             Spacer(Modifier.height(14.dp))
             val by = remember(s.samples) { ChargeEstimator.chargeBy(s.samples, System.currentTimeMillis()) }
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                .clickable { openBattery() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                .clickable { go(OverviewKind.BATTERY) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.BatteryChargingFull, null, modifier = Modifier.size(18.dp), tint = Sev.green)
                 Text(" ${b.level}%", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(" · %.1f °C · %s".format(b.tempC, ChargeEstimator.tempLabel(b.tempC)), style = MaterialTheme.typography.bodySmall,
@@ -261,56 +270,31 @@ private fun Hero(s: VeylState, alerts: Int, state: HeroState?, openBattery: () -
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-}
-
-/**
- * "Today's brief": a few plain sentences about the day, written on this phone by rules over Veyl's own records
- * (no model, no internet). It types itself out once and the sparkle turns while it writes.
- */
-@Composable
-private fun BriefCard(s: VeylState, today: List<Event>) {
-    val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    val lines = remember(today, s.battery, s.samples) {
-        DailyBrief.build(today, s.battery, ChargeEstimator.chargeBy(s.samples, System.currentTimeMillis()),
-            { p -> s.apps[p]?.label ?: p }, { t -> clock.format(Date(t)) })
-    }
-    val text = lines.joinToString(" ")
-    val twinkle by animatedTarget(1f, 1600, 200)
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(22.dp))
-        .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f), MaterialTheme.colorScheme.surfaceContainer)))
-        .padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 360f * twinkle; val k = 1f + 0.25f * kotlin.math.sin(Math.PI * twinkle).toFloat(); scaleX = k; scaleY = k })
-            Text("  Today's brief", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text("made on this phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Today's review: everything at a glance as tiles in the app's own colours; amber or coral only when something needs you.
+        if (state != null) {
+            val lines = remember(alerts, s.deviceReport, s.access, s.lastUsed, s.healthIssues, s.battery, s.batteryHealth) {
+                Overview.build(alerts, s.deviceReport?.toFix ?: 0, AccessReview.worthReviewing(s.access, s.lastUsed, System.currentTimeMillis()).size,
+                    s.healthIssues, s.battery, s.batteryHealth?.maxCapacity)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("TODAY'S REVIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            lines.filter { it.kind == OverviewKind.ALERTS || it.kind == OverviewKind.APPS }.forEach { l ->
+                val c = when (l.status) { CheckStatus.RISK -> Sev.red; CheckStatus.WARN -> Sev.amber; CheckStatus.OK -> Sev.green }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (l.status != CheckStatus.OK) click(); go(l.kind) }
+                    .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(c))
+                    Text(l.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        color = if (l.status == CheckStatus.OK) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                    Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        TypewriterText(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (state != null) {
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 12.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+            WeekSection(s)
+        }
     }
 }
 
-/**
- * Android keeps the history of contacts, SMS, call log, location and photo reads to itself: no normal app can see it.
- * Veyl says so plainly and opens the phone's own Privacy dashboard (Android 12+), or privacy settings on older phones.
- */
-@Composable
-fun PrivacyDashboardCard() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
-        Text("Contacts, SMS and location history", style = MaterialTheme.typography.titleSmall)
-        Text("Android shows which apps read these only in its own Privacy dashboard. Veyl can't see that list without a one-time step on a computer (Settings › Advanced).",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-        androidx.compose.material3.FilledTonalButton(onClick = { openPrivacyDashboard(ctx) }, shape = RoundedCornerShape(50)) { Text("Open Privacy dashboard") }
-    }
-}
 
-fun openPrivacyDashboard(ctx: android.content.Context) {
-    val intents = buildList {
-        if (android.os.Build.VERSION.SDK_INT >= 31) add(android.content.Intent("android.intent.action.REVIEW_PERMISSION_USAGE")) // Privacy dashboard
-        add(android.content.Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS))
-        add(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
-    }
-    intents.firstOrNull { runCatching { ctx.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
-}

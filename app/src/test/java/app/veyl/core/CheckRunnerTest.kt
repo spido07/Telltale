@@ -40,6 +40,8 @@ class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: List<
     override fun labelOf(pkg: String) = pkg
     var power: Map<String, Double>? = power
     override fun appPower() = power
+    var security: SecurityState? = null
+    override fun securityState() = security
 }
 
 class CheckRunnerTest {
@@ -51,6 +53,17 @@ class CheckRunnerTest {
     private fun accessAt(ms: Long) = ms
 
     private fun runner(store: FakeStore, src: FakeSource, at: Long = now) = CheckRunner(store, src, { at })
+
+    @Test fun securityChangeBetweenChecksIsAFreshAlert() {
+        val store = FakeStore()
+        val src = FakeSource(grants = Grants(appOps = false, batteryStats = false)).apply { security = SecurityState(true, false, false, 0, "2026-11-01") }
+        assertTrue(runner(store, src).run().newEvents.none { it.kind == "security" })
+        src.security = src.security!!.copy(screenLock = false)
+        val r = runner(store, src, now + 900_000).run()
+        assertEquals(listOf("security"), r.newEvents.map { it.kind })
+        assertEquals(1, r.alerts)
+        assertTrue(runner(store, src, now + 1_800_000).run().newEvents.isEmpty())
+    }
 
     @Test fun sameAccessTwiceNoDuplicate() {
         val store = FakeStore()

@@ -92,21 +92,3 @@ fun Modifier.enterOnce(seen: SeenKeys, key: Any, index: Int): Modifier {
     return if (first && index < 10) riseIn(delayMs = 45 * index) else this
 }
 
-/**
- * Text that types itself out. The full text is laid out invisibly underneath, so the card keeps its final height
- * and nothing below it jumps while letters appear.
- */
-@Composable
-fun TypewriterText(text: String, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, charMs: Long = 30) {
-    val motion = entranceAllowed()
-    var shown by remember(text) { mutableIntStateOf(if (motion) 0 else text.length) }
-    LaunchedEffect(text, motion) {
-        if (!motion) { shown = text.length; return@LaunchedEffect }
-        delay(120)
-        while (shown < text.length) { delay(charMs); shown = minOf(text.length, shown + 4) }
-    }
-    Box {
-        Text(text, style = style, color = Color.Transparent)
-        Text(text.take(shown), style = style, color = color)
-    }
-}

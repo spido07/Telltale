@@ -6,7 +6,7 @@ package app.veyl.core
  */
 object AlertText {
     fun body(e: Event): String = when (e.kind) {
-        "sensor" -> e.details // already written for people (SensorWho)
+        "sensor", "security", "heat" -> e.details // already written for people
         "access" -> if (e.key.contains(":BACKGROUND:"))
             "You weren't using the app when this happened. If you didn't expect it, tap to check its permissions."
             else "Tap to see what it used and when."

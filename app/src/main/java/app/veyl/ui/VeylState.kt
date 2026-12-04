@@ -65,12 +65,20 @@ class VeylState(private val ctx: Context) {
     /** Per-app battery readings of the last 15 days, for drain attribution on the Battery tab. */
     var power by mutableStateOf(emptyList<app.veyl.core.PowerSnapshot>())
     var linkCheckOnOpen by mutableStateOf(true)
+    var buttonSounds by mutableStateOf(true)
     var usageAccess by mutableStateOf(false)
     /** Apps with a background service running now, and since when. */
     var running by mutableStateOf(emptyMap<String, Long>())
     var sleeping by mutableStateOf(emptyList<app.veyl.core.SleepingApp>())
     /** System apps and the chosen phone, messages, contacts and home apps (see TrustedApps). */
     var trustedDefaults by mutableStateOf(emptySet<String>())
+    /** Who can access what: apps holding each kind of private-data permission. */
+    var deviceReport by mutableStateOf<app.veyl.core.DeviceReport?>(null)
+    /** Storage/memory problems; empty when the phone is fine. */
+    var healthIssues by mutableStateOf(emptyList<app.veyl.core.CheckItem>())
+    /** When each app was last opened (60-day window); null without usage access. */
+    var lastUsed by mutableStateOf<Map<String, Long>?>(null)
+    var access by mutableStateOf(emptyMap<app.veyl.core.AccessKind, List<app.veyl.core.AccessEntry>>())
     val trusted: Set<String> get() = app.veyl.alert.TrustedApps.resolve(trustedDefaults, notifyPrefs.trustedAdded, notifyPrefs.trustedRemoved)
     /** Risky links found in the clipboard when Veyl was opened; shown as a dialog until dismissed. */
     var linkAlert by mutableStateOf<List<app.veyl.core.LinkVerdict>?>(null)
@@ -142,15 +150,20 @@ class VeylState(private val ctx: Context) {
             val lc = db.getLong(app.veyl.work.CheckRunner.LAST_CHECK)
             val pw = db.powerSnapshots(System.currentTimeMillis() - app.veyl.work.CheckRunner.POWER_KEEP)
             val linkOn = db.getFlag(LINK_ON_OPEN, true)
+            val sounds = db.getFlag(BUTTON_SOUNDS, true)
             val ua = collector.usageAccess()
             val run = if (ua) app.veyl.core.AppActivity.runningNow(collector.serviceEvents(), ctx.packageName) else emptyMap()
             val slp = if (ua) runCatching {
                 app.veyl.core.AppActivity.sleeping(snap, collector.lastUsed(), collector.installTimes(snap.keys), System.currentTimeMillis())
             }.getOrDefault(emptyList()) else emptyList()
             val td = runCatching { app.veyl.alert.TrustedApps.defaults(ctx) }.getOrDefault(emptySet())
+            val dr = runCatching { app.veyl.core.DeviceCheck.run(collector.deviceFacts(), snap.values, java.time.LocalDate.now(), collector::isSystem) }.getOrNull()
+            val lu = if (ua) runCatching { collector.lastUsed(app.veyl.core.AccessReview.WINDOW_DAYS) }.getOrNull() else null
+            val hi2 = runCatching { app.veyl.core.DeviceCheck.health(collector.healthFacts()) }.getOrDefault(emptyList())
+            val am = runCatching { app.veyl.core.AccessMap.build(snap.values, collector::isSystem) }.getOrDefault(emptyMap())
             prefetchIcons(ev)
             main.post {
-                usageAccess = ua; running = run; sleeping = slp; trustedDefaults = td; notifyPrefs = np; lastCheck = lc; power = pw; linkCheckOnOpen = linkOn
+                usageAccess = ua; running = run; sleeping = slp; trustedDefaults = td; access = am; lastUsed = lu; deviceReport = dr; healthIssues = hi2; notifyPrefs = np; lastCheck = lc; power = pw; linkCheckOnOpen = linkOn; buttonSounds = sounds; ButtonSounds.enabled = sounds
                 batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
                 grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
@@ -226,6 +239,16 @@ class VeylState(private val ctx: Context) {
     }
 
     /** Re-reads only the running list (cheap), e.g. when the Apps tab opens or after returning from Force stop. */
+    /** Re-reads the Device Check (cheap: public settings and the last app snapshot). */
+    fun refreshDevice() = io.execute {
+        val dr = runCatching { app.veyl.core.DeviceCheck.run(collector.deviceFacts(), db.lastSnapshot().orEmpty().values, java.time.LocalDate.now(), collector::isSystem) }.getOrNull()
+        val hi = runCatching { app.veyl.core.DeviceCheck.health(collector.healthFacts()) }.getOrDefault(emptyList())
+        main.post { if (dr != null) deviceReport = dr; healthIssues = hi }
+    }
+
+    private val labelCache = HashMap<String, String>()
+    fun label(pkg: String): String = labelCache.getOrPut(pkg) { runCatching { collector.labelOf(pkg) }.getOrDefault(pkg) }
+
     fun refreshRunning() = io.execute {
         val ua = collector.usageAccess()
         val run = if (ua) app.veyl.core.AppActivity.runningNow(collector.serviceEvents(), ctx.packageName) else emptyMap()
@@ -256,6 +279,7 @@ class VeylState(private val ctx: Context) {
         main.post { done(ok) }
     }
 
+    fun changeButtonSounds(on: Boolean) { buttonSounds = on; ButtonSounds.enabled = on; io.execute { db.setFlag(BUTTON_SOUNDS, on) } }
     fun setLinkCheck(on: Boolean) { linkCheckOnOpen = on; io.execute { db.setFlag(LINK_ON_OPEN, on) } }
 
     /**
@@ -273,6 +297,7 @@ class VeylState(private val ctx: Context) {
 
     companion object {
         const val LINK_ON_OPEN = "link_check_on_open"
+        const val BUTTON_SOUNDS = "button_sounds"
         const val CLIP_SEEN = "clip_seen_ts"
         @Volatile private var instance: VeylState? = null
         /** One state holder per process, so Activity recreation does not leak executors. */

@@ -17,7 +17,7 @@ class SnapshotDiffTest {
         val ev = SnapshotDiff.diff(null, apps, now)
         assertEquals(1, ev.size)
         assertEquals("baseline", ev[0].kind)
-        assertEquals("Veyl started watching 600 apps", ev[0].title)
+        assertEquals("Veyl checked your 600 apps", ev[0].title)
     }
 
     @Test fun installFromPlayIsNotice() {

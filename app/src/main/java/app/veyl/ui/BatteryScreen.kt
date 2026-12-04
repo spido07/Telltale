@@ -147,8 +147,7 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
             }
         }
         item { LivePowerCard(s) }
-        item { SectionLabel("Tools") }
-        item { ChargeAlarmsCard(s) }
+        item { SectionLabel("Charging history") }
         item { ChargeSessionsCard(s) }
         item { SectionLabel("Insights") }
         item { NightGuardCard(s) }

@@ -73,7 +73,7 @@ private fun textOf(step: SetupStep) = when (step) {
         "Lets important privacy warnings still reach you when your phone is on Do Not Disturb.",
         "Find Veyl, switch it on, then come back.", "Open settings")
     SetupStep.REALTIME -> StepText(Icons.Rounded.Bolt, "Real-time protection",
-        "Watches the camera and microphone live, so you're warned within seconds instead of minutes.",
+        "Tells you within seconds when an app starts using the camera or microphone.",
         "One tap. You can turn it off any time in Settings.", "Turn on")
 }
 
@@ -84,6 +84,7 @@ private fun textOf(step: SetupStep) = when (step) {
 @Composable
 fun SetupFlow(s: VeylState, askNotifications: () -> Unit, finish: () -> Unit) {
     val ctx = LocalContext.current
+    val click = rememberClick()
     fun open(i: Intent) = runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     // The steps this run started with, for the progress dots.
     val steps = remember { SetupSteps.pending(s.setupStatus) }
@@ -117,7 +118,7 @@ fun SetupFlow(s: VeylState, askNotifications: () -> Unit, finish: () -> Unit) {
                         Text(if (allOn) "You're all set" else "Almost there", style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(12.dp))
-                        Text(if (allOn) "Veyl is fully on and watching over your privacy." else
+                        Text(if (allOn) "Veyl is fully set up and protecting your privacy." else
                             "Some switches are still off, so parts of Veyl won't work yet. Veyl will ask again next time, " +
                                 "or you can finish in Settings › Setup.",
                             style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
@@ -144,6 +145,7 @@ fun SetupFlow(s: VeylState, askNotifications: () -> Unit, finish: () -> Unit) {
                 Spacer(Modifier.height(48.dp))
             } else {
                 Button(onClick = {
+                    click()
                     when (current) {
                         SetupStep.NOTIFICATIONS -> {
                             // After a refusal Android stops showing its dialog, so the second tap opens Veyl's notification settings.

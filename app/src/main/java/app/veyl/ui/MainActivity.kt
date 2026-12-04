@@ -41,6 +41,8 @@ import app.veyl.work.Scheduler
 private const val HEALTH = "#battery-health"
 private const val NOTIFY = "#notifications"
 private const val LINKS = "#link-guard"
+private const val ACCESS = "#access"
+private const val DEVICE = "#device-check"
 
 class MainActivity : ComponentActivity() {
     private lateinit var state: VeylState
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity() {
             VeylTheme {
                 var tab by rememberSaveable { mutableIntStateOf(0) }
                 var detail by rememberSaveable { mutableStateOf<String?>(null) }
+                var accessKind by rememberSaveable { mutableStateOf<app.veyl.core.AccessKind?>(null) }
                 BackHandler(enabled = detail != null || tab != 0) { if (detail != null) detail = null else tab = 0 }
                 // App entrance: content rises and fades in as the splash leaves.
                 var entered by remember { mutableStateOf(false) }
@@ -115,9 +118,11 @@ class MainActivity : ComponentActivity() {
                                 d == HEALTH -> HealthScreen(state) { detail = null }
                                 d == NOTIFY -> NotificationSettingsScreen(state) { detail = null }
                                 d == LINKS -> LinkGuardScreen { detail = null }
+                                d == ACCESS -> AccessScreen(state, { detail = null }, open, accessKind)
+                                d == DEVICE -> DeviceCheckScreen(state, { detail = null }, open)
                                 d != null -> AppDetailScreen(state, d) { detail = null }
-                                t == 0 -> TimelineScreen(state, openBattery = { tab = 2 }, openApp = open, openLinks = { detail = LINKS })
-                                t == 1 -> AppsScreen(state, open)
+                                t == 0 -> TimelineScreen(state, openBattery = { tab = 2 }, openApp = open, openLinks = { detail = LINKS }, openDevice = { detail = DEVICE }, openApps = { tab = 1 })
+                                t == 1 -> AppsScreen(state, open, openAccess = { k -> accessKind = k; detail = ACCESS })
                                 t == 2 -> BatteryScreen(state, openHealth = { detail = HEALTH })
                                 else -> SettingsScreen(state, ask, openNotifications = { detail = NOTIFY }, openLinks = { detail = LINKS })
                             }

@@ -51,6 +51,9 @@ class VeylState(private val ctx: Context) {
     var respectSilent by mutableStateOf(false)
     var checking by mutableStateOf(false)
     var loaded by mutableStateOf(false)
+    /** True once the setup switches (notifications, usage access, battery, DND, real-time) have been read at least once. */
+    var setupKnown by mutableStateOf(false)
+    val setupStatus get() = app.veyl.core.SetupStatus(notificationsOn, usageAccess, neverSleeping, dndAccess, fastMode)
 
     var sound by mutableStateOf(app.veyl.alert.WarningSound.PULSE)
     var voiceOn by mutableStateOf(app.veyl.alert.VoiceLines.DEFAULT_ON)
@@ -151,7 +154,7 @@ class VeylState(private val ctx: Context) {
                 batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
                 grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
-                neverSleeping = sleep; fastMode = fast; respectSilent = silent; sound = snd; voiceOn = vOn; checking = false; loaded = true
+                neverSleeping = sleep; fastMode = fast; respectSilent = silent; sound = snd; voiceOn = vOn; checking = false; loaded = true; setupKnown = true
             }
         }
     }

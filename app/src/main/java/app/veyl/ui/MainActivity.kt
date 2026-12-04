@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         Alerter.ensureChannels(this)
         Scheduler.ensureScheduled(this)
         val ask = { if (android.os.Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        if (savedInstanceState == null) ask()
+        // Notifications are asked for by the first-launch setup (SetupFlow), together with the other switches.
 
         setContent {
             VeylTheme {
@@ -82,6 +82,12 @@ class MainActivity : ComponentActivity() {
                         onClear = { app.veyl.system.LinkScanner.clearClip(this@MainActivity); state.linkAlert = null },
                         onDismiss = { state.linkAlert = null })
                 }
+                // First-launch setup: decided once per launch, as soon as the switches have been read.
+                var setupOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(state.setupKnown) {
+                    if (setupOpen == null && state.setupKnown) setupOpen = app.veyl.core.SetupSteps.shouldShow(state.setupStatus, dismissed = false)
+                }
+                Box(Modifier.fillMaxSize()) {
                 Scaffold(modifier = Modifier.graphicsLayer { this.alpha = alpha; translationY = rise.toPx() },
                     containerColor = MaterialTheme.colorScheme.background, bottomBar = {
                     VeylNavBar(selected = if (detail == null) tab else null) { tab = it; detail = null }
@@ -118,6 +124,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+                if (setupOpen == true) SetupFlow(state, ask) { setupOpen = false }
                 }
             }
         }

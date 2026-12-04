@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +41,6 @@ import app.veyl.alert.NotifyCategory
 import app.veyl.core.ChargeSessions
 import app.veyl.core.LivePower
 import app.veyl.ui.theme.Sev
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,7 +62,6 @@ private fun ToolCard(icon: ImageVector, color: Color, title: String, sub: String
 /** Watts and milliamps going in or out right now, refreshed every 2 s while the card is on screen. */
 @Composable
 fun LivePowerCard(s: VeylState) {
-    LaunchedEffect(Unit) { while (true) { s.readLivePower(); delay(2_000) } }
     val b = s.battery ?: return
     val ma = LivePower.milliamps(s.liveCurrentRaw)
     val w = LivePower.watts(s.liveCurrentRaw, s.voltage)
@@ -76,9 +73,29 @@ fun LivePowerCard(s: VeylState) {
             Metric(if (ma == 0) "—" else "${kotlin.math.abs(ma)}", "mA", "current", Modifier.weight(1f))
             Metric(s.voltage?.let { "%.2f".format(it) } ?: "—", "V", "voltage", Modifier.weight(1f))
         }
-        val left = s.chargeLeftMs
-        if (b.plugged && left != null) Text("Full in about ${left / 3_600_000} h ${(left / 60_000) % 60} min", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        if (b.plugged) ChargerVerdictRow(app.veyl.core.ChargerCheck.verdict(s.chargeReadings, b.level, b.tempC))
+    }
+}
+
+/** One word on how good the charger and cable are, with a plain reason. */
+@Composable
+private fun ChargerVerdictRow(v: app.veyl.core.ChargerVerdict) {
+    val (color, title, sub) = when (v.speed) {
+        app.veyl.core.ChargeSpeed.FAST -> Triple(Sev.green, "Fast charger", "Your charger and cable are working well.")
+        app.veyl.core.ChargeSpeed.NORMAL -> Triple(Sev.green, "Normal charging", "A standard charger. Fine for overnight.")
+        app.veyl.core.ChargeSpeed.SLOW -> Triple(Sev.amber, "Slow charging", "Try a stronger charger or a shorter, better cable.")
+        app.veyl.core.ChargeSpeed.VERY_SLOW -> Triple(Sev.red, "Very slow", "The cable or charger may be faulty, or this is a computer's USB port.")
+        null -> if (v.limited) Triple(MaterialTheme.colorScheme.onSurfaceVariant, "Charging slowed on purpose",
+            "Near full or warm, the phone charges gently to protect the battery. Check again below 80%.")
+            else Triple(MaterialTheme.colorScheme.onSurfaceVariant, "Checking your charger…", "Keep it plugged in for about 20 seconds.")
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.12f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = color, fontWeight = FontWeight.Bold)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (v.peakW > 0) Text("best %.1f W".format(v.peakW), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

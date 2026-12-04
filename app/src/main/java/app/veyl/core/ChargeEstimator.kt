@@ -34,6 +34,17 @@ object ChargeEstimator {
         return if (perDay.isEmpty()) null else perDay.values.average().toInt()
     }
 
+    /** Usual battery use in percent per hour off the charger; null with under an hour of unplugged readings. */
+    fun usualPerHour(samples: List<BatterySample>): Double? {
+        var drop = 0; var ms = 0L
+        for ((a, b) in samples.sortedBy { it.time }.zipWithNext()) {
+            if (a.plugged || b.plugged || b.level > a.level) continue
+            drop += a.level - b.level; ms += b.time - a.time
+        }
+        if (ms < HOUR || drop <= 0) return null
+        return drop / (ms / HOUR)
+    }
+
     /** Charge target that covers a usual day with a 20 % margin, never below 80 %. */
     fun targetPercent(dailyUse: Int?): Int {
         if (dailyUse == null) return 80

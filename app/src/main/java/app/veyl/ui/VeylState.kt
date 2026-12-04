@@ -259,8 +259,19 @@ class VeylState(private val ctx: Context) {
     var liveCurrentRaw by mutableStateOf(0)
     fun readLivePower() = io.execute {
         val c = collector.currentNowRaw(); val v = collector.voltage(); val b = collector.battery(); val left = if (b.plugged) collector.chargeTimeRemainingMs() else null
-        main.post { liveCurrentRaw = c; voltage = v; battery = b; chargeLeftMs = left }
+        val w = app.veyl.core.LivePower.watts(c, v)
+        val t = System.currentTimeMillis()
+        main.post {
+            liveCurrentRaw = c; voltage = v; battery = b; chargeLeftMs = left
+            chargeReadings = if (!b.plugged) emptyList() else if (w == null) chargeReadings else (chargeReadings + app.veyl.core.PowerReading(t, w)).takeLast(600)
+        }
     }
+
+    /** Live power readings since the phone was plugged in, for the charger check. Cleared when unplugged. */
+    var chargeReadings by mutableStateOf<List<app.veyl.core.PowerReading>>(emptyList())
+
+    /** Full-charge capacity in mAh: measured if known, else the design figure. */
+    val fullMah: Int? get() = batteryHealth?.fullMah ?: batteryHealth?.designMah
 
     fun setChargeLimits(low: Int? = null, high: Int? = null, heat: Int? = null) = updatePrefs {
         it.copy(chargeLow = (low ?: it.chargeLow).coerceIn(5, 50), chargeHigh = (high ?: it.chargeHigh).coerceIn(60, 100),

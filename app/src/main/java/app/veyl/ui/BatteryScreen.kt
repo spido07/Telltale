@@ -61,6 +61,15 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
     val by = ChargeEstimator.chargeBy(s.samples, now)
     val dailyUse = ChargeEstimator.dailyUsePercent(s.samples)
     val target = ChargeEstimator.targetPercent(dailyUse)
+    // Live current for the top card and the Live power card, every 2 s while the Battery tab is open.
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { s.readLivePower(); kotlinx.coroutines.delay(2_000) } }
+    val liveMa = kotlin.math.abs(app.veyl.core.LivePower.milliamps(s.liveCurrentRaw)).takeIf { it > 0 }
+    val pace = app.veyl.core.TimeLeft.pacePerHour(if (b?.plugged == false) liveMa else null, s.fullMah,
+        ChargeEstimator.usualPerHour(s.samples.filter { it.time >= now - 7 * 86_400_000L }))
+    val emptyIn = b?.let { if (it.plugged) null else app.veyl.core.TimeLeft.untilLevel(it.level, 0, pace) }
+    val lowAt = b?.let { if (it.plugged) null else app.veyl.core.TimeLeft.untilLevel(it.level, ChargeEstimator.LOW_LEVEL, pace) }?.let { now + it } ?: by
+    val fullIn = b?.let { if (!it.plugged) null else s.chargeLeftMs ?: app.veyl.core.TimeLeft.chargeFull(it.level, liveMa, s.fullMah) }
+    val to80 = b?.let { if (!it.plugged) null else app.veyl.core.TimeLeft.chargeTo(it.level, 80, liveMa, s.fullMah) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item { Text("Battery", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)) }
         if (b == null) { item { Text("Reading battery…") }; return@LazyColumn }
@@ -93,17 +102,22 @@ fun BatteryScreen(s: VeylState, openHealth: () -> Unit = {}) {
                 Spacer(Modifier.size(16.dp))
                 Column {
                     val clock = SimpleDateFormat("h:mm a", Locale.getDefault())
-                    Text(if (b.plugged) (if (s.chargeLeftMs != null) "FULL IN" else "STATUS") else "CHARGE BY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(when {
-                        b.plugged -> s.chargeLeftMs?.let { dur(it) } ?: "Charging"
-                        by != null -> clock.format(Date(by))
+                        b.plugged -> if (fullIn != null) "FULL IN" else "STATUS"
+                        emptyIn != null -> "TIME LEFT"
+                        else -> "CHARGE BY"
+                    }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(when {
+                        b.plugged -> fullIn?.let { dur(it) } ?: "Charging"
+                        emptyIn != null -> dur(emptyIn)
                         else -> "Learning…"
                     }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(6.dp))
                     Text(when {
+                        b.plugged && to80 != null -> "80% in ${dur(to80)}. Unplug at $target% to slow battery wear."
                         b.plugged -> "Unplug at $target% to slow battery wear."
-                        by != null -> "About ${dur(by - now)} left at your usual pace."
-                        else -> "Veyl needs about 2 hours of readings off the charger to estimate this."
+                        emptyIn != null && lowAt != null -> "Charge by ${clock.format(Date(lowAt))}, when it reaches ${ChargeEstimator.LOW_LEVEL}%."
+                        else -> "Veyl needs about an hour of readings off the charger to estimate this."
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0C0D12"/>
+      <stop offset="0.55" stop-color="#121433"/>
+      <stop offset="1" stop-color="#1E1647"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8B9CFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8B9CFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#C3A6FF" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#C3A6FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8B9CFF"/>
+      <stop offset="1" stop-color="#C3A6FF"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C9CFFF"/>
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#FFFFFF" fill-opacity="0.05"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="560" fill="url(#bg)"/>
+  <rect width="1280" height="560" fill="url(#dots)"/>
+  <circle cx="300" cy="280" r="300" fill="url(#glow)"/>
+  <circle cx="1120" cy="80" r="260" fill="url(#glow2)"/>
+
+  <!-- radar rings around the logo -->
+  <g fill="none" stroke="#8B9CFF">
+    <circle cx="300" cy="280" r="170" stroke-opacity="0.18" stroke-width="1.5"/>
+    <circle cx="300" cy="280" r="220" stroke-opacity="0.10" stroke-width="1.5"/>
+    <circle cx="300" cy="280" r="270" stroke-opacity="0.05" stroke-width="1.5"/>
+  </g>
+
+  <!-- logo tile: the app's shield with the Veyl eye -->
+  <rect x="190" y="170" width="220" height="220" rx="56" fill="url(#tile)"/>
+  <rect x="190" y="170" width="220" height="220" rx="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+  <g transform="translate(300 280) scale(7.2) translate(-12 -12)">
+    <path fill="#14163A" d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12c5.16,-1.26 9,-6.45 9,-12V5L12,1z"/>
+    <path fill="#8B9CFF" d="M12,7.25C9.1,7.25 7.17,9.91 6.2,11.6C7.17,13.29 9.1,15.95 12,15.95C14.9,15.95 16.83,13.29 17.8,11.6C16.83,9.91 14.9,7.25 12,7.25z"/>
+    <circle cx="12" cy="11.6" r="2.66" fill="#0C0D12"/>
+    <circle cx="12" cy="11.6" r="1.21" fill="#C3A6FF"/>
+  </g>
+
+  <g font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+    <text x="560" y="230" font-size="104" font-weight="800" fill="url(#title)" letter-spacing="-3">Veyl</text>
+    <text x="566" y="282" font-size="34" font-weight="600" fill="#8B9CFF">Privacy Guard for Android</text>
+    <text x="566" y="336" font-size="24" fill="#B4B8CC">Know which apps use your camera, mic and private data.</text>
+    <text x="566" y="368" font-size="24" fill="#B4B8CC">Everything stays on your phone.</text>
+
+    <g font-size="19" font-weight="600">
+      <rect x="566" y="404" width="254" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="590" cy="426" r="5" fill="#FF6B6B"/>
+      <text x="604" y="433" fill="#F2F3F8">Live camera &amp; mic alerts</text>
+
+      <rect x="834" y="404" width="218" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="858" cy="426" r="5" fill="#4FD69C"/>
+      <text x="872" y="433" fill="#F2F3F8">No Internet access</text>
+
+      <rect x="566" y="462" width="176" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="590" cy="484" r="5" fill="#FFC35C"/>
+      <text x="604" y="491" fill="#F2F3F8">Battery Health</text>
+
+      <rect x="756" y="462" width="148" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="780" cy="484" r="5" fill="#5CD6FF"/>
+      <text x="794" y="491" fill="#F2F3F8">Link Guard</text>
+
+      <rect x="918" y="462" width="156" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="942" cy="484" r="5" fill="#C3A6FF"/>
+      <text x="956" y="491" fill="#F2F3F8">Android 11+</text>
+    </g>
+  </g>
+</svg>

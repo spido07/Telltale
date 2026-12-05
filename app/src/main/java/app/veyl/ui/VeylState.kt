@@ -37,6 +37,8 @@ class VeylState(private val ctx: Context) {
     private val pending = java.util.Collections.synchronizedSet(HashSet<String>())
 
     var events by mutableStateOf(emptyList<Event>())
+    /** Camera and microphone uses of the last 7 days, for the counts and durations on the Timeline cards. */
+    var sensorUses by mutableStateOf(emptyList<app.veyl.core.SensorUse>())
     var apps by mutableStateOf(emptyMap<String, AppSnapshot>())
     var samples by mutableStateOf(emptyList<BatterySample>())
     var battery by mutableStateOf<BatterySample?>(null)
@@ -70,8 +72,8 @@ class VeylState(private val ctx: Context) {
     /** Apps with a background service running now, and since when. */
     var running by mutableStateOf(emptyMap<String, Long>())
     var sleeping by mutableStateOf(emptyList<app.veyl.core.SleepingApp>())
-    /** System apps and the chosen phone, messages, contacts and home apps (see TrustedApps). */
-    var trustedDefaults by mutableStateOf(emptySet<String>())
+    /** Built-in system apps: their use of data other than camera and mic starts as expected (see ExpectedUse). */
+    var systemApps by mutableStateOf(emptySet<String>())
     /** Who can access what: apps holding each kind of private-data permission. */
     var deviceReport by mutableStateOf<app.veyl.core.DeviceReport?>(null)
     /** Storage/memory problems; empty when the phone is fine. */
@@ -79,7 +81,8 @@ class VeylState(private val ctx: Context) {
     /** When each app was last opened (60-day window); null without usage access. */
     var lastUsed by mutableStateOf<Map<String, Long>?>(null)
     var access by mutableStateOf(emptyMap<app.veyl.core.AccessKind, List<app.veyl.core.AccessEntry>>())
-    val trusted: Set<String> get() = app.veyl.alert.TrustedApps.resolve(trustedDefaults, notifyPrefs.trustedAdded, notifyPrefs.trustedRemoved)
+    fun isExpected(pkg: String, category: String) =
+        app.veyl.core.ExpectedUse.isExpected(pkg, category, pkg in systemApps, notifyPrefs.expectedAdded, notifyPrefs.expectedRemoved)
     /** Risky links found in the clipboard when Veyl was opened; shown as a dialog until dismissed. */
     var linkAlert by mutableStateOf<List<app.veyl.core.LinkVerdict>?>(null)
 
@@ -156,14 +159,15 @@ class VeylState(private val ctx: Context) {
             val slp = if (ua) runCatching {
                 app.veyl.core.AppActivity.sleeping(snap, collector.lastUsed(), collector.installTimes(snap.keys), System.currentTimeMillis())
             }.getOrDefault(emptyList()) else emptyList()
-            val td = runCatching { app.veyl.alert.TrustedApps.defaults(ctx) }.getOrDefault(emptySet())
+            val td = snap.keys.filterTo(HashSet()) { collector.isSystem(it) }
+            val su = runCatching { db.sensorUses(System.currentTimeMillis() - 7 * 86_400_000L) }.getOrDefault(emptyList())
             val dr = runCatching { app.veyl.core.DeviceCheck.run(collector.deviceFacts(), snap.values, java.time.LocalDate.now(), collector::isSystem) }.getOrNull()
             val lu = if (ua) runCatching { collector.lastUsed(app.veyl.core.AccessReview.WINDOW_DAYS) }.getOrNull() else null
             val hi2 = runCatching { app.veyl.core.DeviceCheck.health(collector.healthFacts()) }.getOrDefault(emptyList())
             val am = runCatching { app.veyl.core.AccessMap.build(snap.values, collector::isSystem) }.getOrDefault(emptyMap())
             prefetchIcons(ev)
             main.post {
-                usageAccess = ua; running = run; sleeping = slp; trustedDefaults = td; access = am; lastUsed = lu; deviceReport = dr; healthIssues = hi2; notifyPrefs = np; lastCheck = lc; power = pw; linkCheckOnOpen = linkOn; buttonSounds = sounds; ButtonSounds.enabled = sounds
+                usageAccess = ua; running = run; sleeping = slp; systemApps = td; sensorUses = su; access = am; lastUsed = lu; deviceReport = dr; healthIssues = hi2; notifyPrefs = np; lastCheck = lc; power = pw; linkCheckOnOpen = linkOn; buttonSounds = sounds; ButtonSounds.enabled = sounds
                 batteryHealth = hi; allSamples = all
                 events = ev; apps = snap; samples = smp; battery = b; voltage = v; chargeLeftMs = left
                 grants = g; topApps = top; notificationsOn = notif; dndAccess = dnd
@@ -209,9 +213,11 @@ class VeylState(private val ctx: Context) {
     }
     fun setCategory(c: app.veyl.alert.NotifyCategory, on: Boolean) = updatePrefs { it.copy(enabled = if (on) it.enabled + c else it.enabled - c) }
     fun unmute(pkg: String) = updatePrefs { it.copy(mutedApps = it.mutedApps - pkg) }
-    fun setTrusted(pkg: String, on: Boolean) = updatePrefs {
-        if (on) it.copy(trustedAdded = it.trustedAdded + pkg, trustedRemoved = it.trustedRemoved - pkg)
-        else it.copy(trustedAdded = it.trustedAdded - pkg, trustedRemoved = if (pkg in trustedDefaults) it.trustedRemoved + pkg else it.trustedRemoved)
+    /** Marks or unmarks one app's use of one kind of data (a NotifyCategory name) as expected. */
+    fun setExpected(pkg: String, category: String, on: Boolean) = updatePrefs {
+        val k = app.veyl.core.ExpectedUse.key(pkg, category)
+        if (on) it.copy(expectedAdded = it.expectedAdded + k, expectedRemoved = it.expectedRemoved - k)
+        else it.copy(expectedAdded = it.expectedAdded - k, expectedRemoved = it.expectedRemoved + k)
     }
     fun setQuiet(enabled: Boolean? = null, start: Int? = null, end: Int? = null) = updatePrefs {
         it.copy(quietEnabled = enabled ?: it.quietEnabled, quietStart = start ?: it.quietStart, quietEnd = end ?: it.quietEnd)

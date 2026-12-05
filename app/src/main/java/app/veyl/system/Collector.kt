@@ -111,6 +111,55 @@ class Collector(private val ctx: Context) : Source {
         }
     }.getOrNull()
 
+    /**
+     * Latest camera and microphone access per app from Android's own record: time, duration, the app's declared
+     * feature tag and the app it acted for. Needs GET_APP_OPS_STATS; null without it. Same binder call as above.
+     */
+    fun sensorOps(): List<app.veyl.core.OpAccess>? = runCatching<List<app.veyl.core.OpAccess>?> {
+        val aom = ctx.getSystemService(AppOpsManager::class.java)
+        val list = AppOpsManager::class.java.getMethod("getPackagesForOps", Array<String>::class.java)
+            .invoke(aom, arrayOf(AppOpsManager.OPSTR_CAMERA, AppOpsManager.OPSTR_RECORD_AUDIO)) as? List<*> ?: return@runCatching null
+        val all = 0x1F // every OP_FLAG_*: the app itself and accesses through or for another app
+        val ip = Int::class.javaPrimitiveType
+        buildList {
+            for (po in list) {
+                po ?: continue
+                val pkg = po.javaClass.getMethod("getPackageName").invoke(po) as String
+                for (e in po.javaClass.getMethod("getOps").invoke(po) as List<*>) {
+                    e ?: continue
+                    val c = e.javaClass
+                    val op = when (c.getMethod("getOpStr").invoke(e) as String) {
+                        AppOpsManager.OPSTR_CAMERA -> "CAMERA"; AppOpsManager.OPSTR_RECORD_AUDIO -> "MIC"; else -> continue
+                    }
+                    val time = c.getMethod("getLastAccessTime", ip).invoke(e, all) as Long
+                    if (time <= 0) continue
+                    val dur = runCatching { c.getMethod("getLastDuration", ip).invoke(e, all) as Long }.getOrDefault(-1L)
+                    val proxy = runCatching {
+                        c.getMethod("getLastProxyInfo", ip).invoke(e, all)?.let { p -> p.javaClass.getMethod("getPackageName").invoke(p) as String? }
+                    }.getOrNull()
+                    // The feature tag whose access is the latest, when the app declared tags.
+                    val tag = runCatching {
+                        (c.getMethod("getAttributedOpEntries").invoke(e) as Map<*, *>).entries
+                            .maxByOrNull { (_, v) -> v!!.javaClass.getMethod("getLastAccessTime", ip).invoke(v, all) as Long }?.key as String?
+                    }.getOrNull()
+                    add(app.veyl.core.OpAccess(pkg, op, time, dur, tag, proxy?.takeIf { it != pkg }))
+                }
+            }
+        }
+    }.getOrNull()
+
+    /** The signing certificate's subject, e.g. "CN=…, O=Samsung Corporation, …"; null if unreadable. */
+    fun signerSubject(pkg: String): String? = runCatching {
+        val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return@runCatching null
+        val sig = (if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory).firstOrNull() ?: return@runCatching null
+        val cert = java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(sig.toByteArray().inputStream()) as java.security.cert.X509Certificate
+        cert.subjectX500Principal.name
+    }.getOrNull()
+
+    /** Signed with the phone's own platform key (the same as Android itself): made by the phone maker. */
+    fun platformSigned(pkg: String): Boolean = runCatching { pm.checkSignatures("android", pkg) == PackageManager.SIGNATURE_MATCH }.getOrDefault(false)
+
     override fun grants() = Grants(
         appOps = has("android.permission.GET_APP_OPS_STATS"),
         batteryStats = has("android.permission.BATTERY_STATS"),
@@ -147,13 +196,45 @@ class Collector(private val ctx: Context) : Source {
     fun deviceFacts(): app.veyl.core.DeviceFacts {
         val cr = ctx.contentResolver
         fun global(name: String) = runCatching { Settings.Global.getInt(cr, name, 0) == 1 }.getOrDefault(false)
+        fun secure(name: String, def: Int) = runCatching { Settings.Secure.getInt(cr, name, def) }.getOrDefault(def)
+        val ime = runCatching { Settings.Secure.getString(cr, Settings.Secure.DEFAULT_INPUT_METHOD) }.getOrNull()?.substringBefore('/')
         return app.veyl.core.DeviceFacts(
             screenLock = runCatching { ctx.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure }.getOrDefault(true),
             securityPatch = android.os.Build.VERSION.SECURITY_PATCH.orEmpty(),
             developerOptions = global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED),
             usbDebugging = global(Settings.Global.ADB_ENABLED),
+            wirelessDebugging = global("adb_wifi_enabled"),
+            rooted = rooted(),
+            bootUnlocked = sysProp("ro.boot.verifiedbootstate").let { it.isNotEmpty() && it != "green" } || sysProp("ro.boot.flash.locked") == "0",
+            userCaCerts = runCatching {
+                val ks = java.security.KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+                ks.aliases().toList().count { it.startsWith("user:") }
+            }.getOrDefault(0),
+            keyboard = ime,
+            keyboardLabel = ime?.let { labelOf(it) },
+            keyboardSystem = ime == null || isSystem(ime),
+            // Shown only when notifications are on the lock screen and their content is allowed there.
+            lockScreenContent = secure("lock_screen_show_notifications", 1) == 1 && secure("lock_screen_allow_private_notifications", 1) == 1,
+            screenTimeoutMs = runCatching { Settings.System.getLong(cr, Settings.System.SCREEN_OFF_TIMEOUT) }.getOrDefault(30_000L),
+            // No network permission (Veyl promises none): a VPN shows up as a tun/ppp interface; Private DNS from its setting.
+            vpnActive = runCatching { java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { it.isUp && (it.name.startsWith("tun") || it.name.startsWith("ppp")) } }.getOrDefault(false),
+            privateDns = runCatching { Settings.Global.getString(cr, "private_dns_mode") }.getOrNull()?.let { it != "off" },
         )
     }
+
+    /** A su binary in the usual places, or a root manager app. Reads files and the app list only; never runs anything. */
+    private fun rooted(): Boolean {
+        val paths = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/system/sd/xbin/su", "/data/local/xbin/su",
+            "/data/local/bin/su", "/system/bin/failsafe/su", "/debug_ramdisk/su")
+        if (paths.any { runCatching { java.io.File(it).exists() }.getOrDefault(false) }) return true
+        return listOf("com.topjohnwu.magisk", "me.weishu.kernelsu", "eu.chainfire.supersu", "com.noshufou.android.su")
+            .any { runCatching { pm.getPackageInfo(it, 0); true }.getOrDefault(false) }
+    }
+
+    /** A read-only system property ("" when unknown or not readable). */
+    private fun sysProp(name: String): String = runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as String
+    }.getOrDefault("")
 
     override fun securityState(): app.veyl.core.SecurityState =
         app.veyl.core.SecurityState.of(deviceFacts(), runCatching { ctx.getSystemService(android.os.PowerManager::class.java).currentThermalStatus }.getOrDefault(0))

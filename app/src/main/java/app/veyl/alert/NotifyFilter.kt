@@ -27,9 +27,9 @@ data class NotifyPrefs(
     val quietEnabled: Boolean = false,
     val quietStart: Int = 23 * 60, // minutes after midnight
     val quietEnd: Int = 7 * 60,
-    /** Apps the user added to Trusted apps, and default-trusted apps the user took out. */
-    val trustedAdded: Set<String> = emptySet(),
-    val trustedRemoved: Set<String> = emptySet(),
+    /** Expected use, as "pkg:CATEGORY": what the user marked expected, and default-expected entries the user took out. */
+    val expectedAdded: Set<String> = emptySet(),
+    val expectedRemoved: Set<String> = emptySet(),
     /** Charge window and heat alarm limits, set on the Battery tab. */
     val chargeLow: Int = 20,
     val chargeHigh: Int = 80,
@@ -66,7 +66,15 @@ object NotifyFilter {
      * Picks which fresh alerts become a notification: category switched on, app not muted, and not
      * already notified today for the same app and category. Quiet hours keep the notification but drop the sound.
      */
-    fun select(fresh: List<Event>, prefs: NotifyPrefs, notifiedToday: Set<String>, minuteOfDay: Int, trusted: Set<String> = emptySet()): NotifyDecision {
+    /** Kinds that always warn, whatever the user expects. */
+    private val ALWAYS = setOf(NotifyCategory.SPECIAL_ACCESS, NotifyCategory.NEW_APP)
+
+    /**
+     * [expected]: whether the user expects this app to use this kind of data (Expected use). Camera and mic events are
+     * decided when recorded (ordinary expected use arrives as a notice), so the filter does not judge them again.
+     */
+    fun select(fresh: List<Event>, prefs: NotifyPrefs, notifiedToday: Set<String>, minuteOfDay: Int,
+               expected: (String, NotifyCategory) -> Boolean = { _, _ -> false }): NotifyDecision {
         val seen = notifiedToday.toMutableSet()
         val added = LinkedHashSet<String>()
         val out = fresh.filter { e ->
@@ -74,7 +82,7 @@ object NotifyFilter {
             // A camera/mic use with several possible apps has no single package; it still alerts.
             val pkg = e.pkg ?: if (e.kind == "sensor") "?" else return@filter false
             if (cat !in prefs.enabled || pkg in prefs.mutedApps) return@filter false
-            if (pkg in trusted && cat !in TrustedApps.ALWAYS_ALERT) return@filter false
+            if (e.kind != "sensor" && cat !in ALWAYS && expected(pkg, cat)) return@filter false
             // At most one warning per app and kind each hour: a later read the same day warns again.
             val k = "$pkg:${cat.name}:${minuteOfDay / 60}"
             if (!seen.add(k)) return@filter false

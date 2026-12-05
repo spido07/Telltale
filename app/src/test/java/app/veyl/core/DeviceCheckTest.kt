@@ -23,7 +23,7 @@ class DeviceCheckTest {
     @Test fun noScreenLockIsARisk() {
         val r = run(good.copy(screenLock = false))
         assertEquals(CheckStatus.RISK, r.status(CheckId.SCREEN_LOCK))
-        assertEquals(80, r.score)
+        assertEquals(30, r.score) // capped: nothing else makes up for an open phone
     }
 
     @Test fun securityUpdateAgeIsGraded() {
@@ -38,9 +38,10 @@ class DeviceCheckTest {
 
     @Test fun developerOptionsAndUsbDebuggingAreWarnings() {
         val r = run(good.copy(developerOptions = true, usbDebugging = true))
-        assertEquals(CheckStatus.WARN, r.status(CheckId.DEVELOPER_OPTIONS))
+        // Developer options alone cost nothing; the debugging switches inside them do.
+        assertEquals(CheckStatus.OK, r.status(CheckId.DEVELOPER_OPTIONS))
         assertEquals(CheckStatus.WARN, r.status(CheckId.USB_DEBUGGING))
-        assertEquals(84, r.score)
+        assertEquals(92, r.score)
     }
 
     @Test fun powerfulAccessByUserAppsIsListedSystemAppsIgnored() {
@@ -63,6 +64,6 @@ class DeviceCheckTest {
     }
 
     @Test fun fixCountIsTheNumberOfItemsNotOk() {
-        assertEquals(2, run(good.copy(screenLock = false, developerOptions = true)).toFix)
+        assertEquals(2, run(good.copy(screenLock = false, usbDebugging = true)).toFix)
     }
 }

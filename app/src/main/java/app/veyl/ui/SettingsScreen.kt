@@ -112,7 +112,7 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                 Row(Modifier.fillMaxWidth().clickable { openNotifications() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Notifications", style = MaterialTheme.typography.titleSmall)
-                        Text("${s.notifyPrefs.enabled.size} types on · ${s.notifyPrefs.trustedAdded.size} trusted by you" +
+                        Text("${s.notifyPrefs.enabled.size} types on · ${s.notifyPrefs.expectedAdded.size} expected" +
                             if (s.notifyPrefs.quietEnabled) " · quiet hours on" else "", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -176,7 +176,7 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                     text = {
                         Text("This deletes everything Veyl has recorded on this phone: app and permission changes, camera, mic and data use, " +
                             "and battery readings (charts and the measured battery health start again). It can't be undone.\n\n" +
-                            "Your settings and trusted apps are kept.")
+                            "Your settings and expected uses are kept.")
                     },
                     confirmButton = {
                         TextButton(onClick = {
@@ -296,7 +296,7 @@ private fun AdvancedSetup(s: VeylState) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Advanced: full access history", style = MaterialTheme.typography.titleSmall)
-                Text(if (s.grants.accessHistory) "On: contacts, SMS, location and photo reads are tracked" else "Optional · needs a computer, once",
+                Text(if (s.grants.accessHistory) "On: every camera and mic user is named; contacts, SMS, location and photo reads are tracked" else "Names every camera and mic user · needs a computer, once",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(if (open) "−" else "+", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -20,6 +20,8 @@ interface EventStore {
     fun getLong(key: String): Long?
     fun putLong(key: String, value: Long)
     fun addBatterySample(s: BatterySample)
+    /** Camera/mic uses the live watcher recorded since [since]. */
+    fun sensorUses(since: Long): List<app.veyl.core.SensorUse> = emptyList()
     fun prune(olderThan: Long)
     fun addPowerSnapshot(s: PowerSnapshot)
     fun powerSnapshots(since: Long): List<PowerSnapshot>
@@ -118,7 +120,8 @@ class CheckRunner(
                 "Android's access record could not be read ($reason). App and permission changes are still tracked.",
                 "read_error:$day"))
         }
-        return Rules.accessEvents(records.filter { it.timeMillis >= floor && it.timeMillis <= now + 60_000 },
+        val recent = records.filter { it.timeMillis >= floor && it.timeMillis <= now + 60_000 }
+        return Rules.accessEvents(Rules.notCovered(recent, store.sensorUses(floor - 86_400_000L)),
             source::labelOf, source::isSystem)
     }
 

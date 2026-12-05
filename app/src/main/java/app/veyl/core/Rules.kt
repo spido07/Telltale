@@ -23,6 +23,14 @@ object Rules {
     )
     val SENSITIVE_OPS: Set<String> = opCat.keys
 
+    private const val SLACK_MS = 3_000L
+
+    /** Camera/mic records the live watcher already recorded (with duration and lens) are dropped, so one use is one card. */
+    fun notCovered(records: List<AccessRecord>, live: List<SensorUse>): List<AccessRecord> = records.filterNot { r ->
+        val sensor = when (r.op) { "CAMERA" -> "CAMERA"; "RECORD_AUDIO" -> "MIC"; else -> return@filterNot false }
+        live.any { it.pkg == r.pkg && it.sensor == sensor && r.timeMillis in (it.time - SLACK_MS)..(it.time + it.durationMs + SLACK_MS) }
+    }
+
     /** Groups records (same app, same state, same minute); photos+videos become one event. */
     fun accessEvents(records: List<AccessRecord>, labelOf: (String) -> String, isSystem: (String) -> Boolean = { false }): List<Event> {
         val out = ArrayList<Event>()

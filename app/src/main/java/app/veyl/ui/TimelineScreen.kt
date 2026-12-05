@@ -100,7 +100,9 @@ private class TimelineData(events: List<Event>, filter: Filter, val today: Long)
     val alerts = todayEvents.count { it.severity == Severity.ALERT }
     val readErrorToday = todayEvents.any { it.kind == "read_error" }
     val counts = app.veyl.core.filterCounts(todayEvents)
-    val groups: List<Pair<String, List<Event>>> = events.filter { it.matches(filter) }.groupBy { dayLabel(it.time, today) }.toList()
+    val groups: List<Pair<String, List<Pair<Event, Int>>>> = app.veyl.core.SensorCollapse
+        .collapse(events.filter { it.matches(filter) }) { t -> (t - today).floorDiv(86_400_000L) }
+        .groupBy { dayLabel(it.first.time, today) }.toList()
 }
 
 @Composable
@@ -185,11 +187,12 @@ fun TimelineScreen(s: VeylState, openBattery: () -> Unit, openApp: (String) -> U
                 Text(day.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 4.dp, top = 12.dp, bottom = 6.dp))
             }
-            itemsIndexed(list, key = { _, e -> e.key }) { i, e ->
+            itemsIndexed(list, key = { _, p -> p.first.key }) { i, (e, count) ->
                 val label = e.pkg?.let { s.apps[it]?.label } ?: e.pkg ?: "Veyl"
                 // Slides in once per visit (staggered), and glides into place when a filter adds or removes cards.
                 Box(Modifier.animateItem().enterOnce(seen, e.key, i)) {
-                    EventCard(e, s.icon(e.pkg), label, e.pkg?.takeIf { it in s.apps }?.let { p -> { openApp(p) } })
+                    if (e.kind == "sensor") SensorCard(s, e, count, label, openApp)
+                    else EventCard(e, s.icon(e.pkg), label, e.pkg?.takeIf { it in s.apps }?.let { p -> { openApp(p) } })
                 }
             }
         }
@@ -298,3 +301,24 @@ private fun Hero(s: VeylState, alerts: Int, state: HeroState?, go: (OverviewKind
 }
 
 
+
+/** A camera/mic use: two lines (who, then how long · screen · times today); opened, the details and Expected use buttons. */
+@Composable
+private fun SensorCard(s: VeylState, e: Event, count: Int, label: String, openApp: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val sensor = e.key.split(':').getOrNull(1) ?: "CAMERA"
+    val use = remember(s.sensorUses, e.key) { s.sensorUses.firstOrNull { it.pkg == e.pkg && it.sensor == sensor && it.time / 1000 == e.time / 1000 } }
+    val summary = use?.let { app.veyl.core.SensorText.summary(it.copy(ongoing = e.key.endsWith(":live")), count) }
+        ?: if (count > 1) "${count}× today" else null
+    val pkg = e.pkg
+    EventCard(e, s.icon(pkg), label, pkg?.takeIf { it in s.apps }?.let { p -> { openApp(p) } }, summary,
+        actions = if (pkg == null) null else ({
+            val expected = s.isExpected(pkg, sensor)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { s.setExpected(pkg, sensor, !expected) }) {
+                    Text(if (expected) "Expected ✓ · Undo" else "I expected this")
+                }
+                androidx.compose.material3.TextButton(onClick = { openAppSettings(ctx, pkg) }) { Text("I didn't do this") }
+            }
+        }))
+}

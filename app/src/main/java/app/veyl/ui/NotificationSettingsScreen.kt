@@ -71,23 +71,25 @@ fun NotificationSettingsScreen(s: VeylState, back: () -> Unit) {
                 }
             }
         }
-        item { SectionLabel("Trusted apps") }
+        item { SectionLabel("Expected use") }
         item {
             Group {
-                val trusted = s.trusted
-                val sys = trusted.count { it !in p.trustedAdded && s.apps[it]?.installer == null }
-                val shown = trusted.filter { it in p.trustedAdded || s.apps[it]?.installer != null }.sortedBy { s.apps[it]?.label?.lowercase() ?: it }
-                Text("Trusted apps are still recorded on the Timeline, but never notify you about background data use or new " +
-                    "permissions. Powerful access (control of the screen, device admin) and apps from outside the stores always alert. " +
-                    "Built-in system apps and your phone, messages, contacts and home apps are trusted automatically; new apps never are. " +
-                    "Change any app on its page in Apps.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("$sys built-in system apps", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                shown.forEach { pkg ->
-                    val label = s.apps[pkg]?.label ?: pkg
+                Text("Uses you marked \"I expected this\" are still recorded, but only unusual use notifies: much longer than usual, " +
+                    "at night, with the screen off, or far more often. Camera and microphone are always checked until you mark them. " +
+                    "Built-in system apps start as expected for other data only.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (p.expectedAdded.isEmpty()) Text("Nothing marked yet.", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+                p.expectedAdded.sorted().forEach { k ->
+                    val pkg = k.substringBeforeLast(':'); val cat = k.substringAfterLast(':')
+                    val label = s.apps[pkg]?.label ?: s.label(pkg)
+                    val kind = runCatching { app.veyl.alert.NotifyCategory.valueOf(cat).label }.getOrDefault(cat)
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(s.icon(pkg), label, 34.dp)
-                        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                        TextButton(onClick = { s.setTrusted(pkg, false) }) { Text("Untrust") }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(kind, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { s.setExpected(pkg, cat, false) }) { Text("Remove") }
                     }
                 }
             }

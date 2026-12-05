@@ -42,8 +42,10 @@ class Alerter(private val ctx: Context) {
         val prefs = settings.load()
         val now = java.time.LocalTime.now()
         // Only important, switched-on, unmuted alerts, once per app and category per day.
-        val trusted = if (fresh.isEmpty()) emptySet() else TrustedApps.current(ctx, prefs)
-        val decision = NotifyFilter.select(fresh, prefs, settings.notifiedToday(), now.hour * 60 + now.minute, trusted)
+        val collector = app.veyl.system.Collector(ctx)
+        val decision = NotifyFilter.select(fresh, prefs, settings.notifiedToday(), now.hour * 60 + now.minute) { pkg, cat ->
+            app.veyl.core.ExpectedUse.isExpected(pkg, cat.name, collector.isSystem(pkg), prefs.expectedAdded, prefs.expectedRemoved)
+        }
         settings.addNotified(decision.newlyNotified)
         val alerts = decision.notify
         if (alerts.isNotEmpty()) {
@@ -60,11 +62,15 @@ class Alerter(private val ctx: Context) {
                 // One alert: a plain explanation in full; several: one line each.
                 .setStyle(if (alerts.size == 1) Notification.BigTextStyle().bigText(app.veyl.core.AlertText.body(alerts[0])) else style).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(public).setContentIntent(openApp()).setAutoCancel(true)
-            // One tap adds the app to Trusted apps: still recorded, no more notifications about its data use.
-            alerts.mapNotNull { it.pkg }.distinct().singleOrNull()?.let { pkg ->
-                val mute = Intent(ctx, MuteReceiver::class.java).putExtra(MuteReceiver.EXTRA_PKG, pkg).putExtra(MuteReceiver.EXTRA_ID, id)
-                val pi = PendingIntent.getBroadcast(ctx, id, mute, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                builder.addAction(Notification.Action.Builder(null, "Trust this app", pi).build())
+            // One tap marks this app's use of this kind of data as expected: still recorded, only unusual use notifies.
+            alerts.singleOrNull()?.let { a ->
+                val cat = NotifyFilter.categoryOf(a)
+                if (a.pkg != null && cat != null && cat !in setOf(NotifyCategory.SPECIAL_ACCESS, NotifyCategory.NEW_APP)) {
+                    val key = app.veyl.core.ExpectedUse.key(a.pkg, cat.name)
+                    val mute = Intent(ctx, MuteReceiver::class.java).putExtra(MuteReceiver.EXTRA_PKG, key).putExtra(MuteReceiver.EXTRA_ID, id)
+                    val pi = PendingIntent.getBroadcast(ctx, id, mute, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    builder.addAction(Notification.Action.Builder(null, "I expected this", pi).build())
+                }
             }
             nm.notify(id, builder.build())
             if (decision.sound) SoundGate(play = { playWarning(selectedSound()); speak(VoiceLines.keyFor(alerts)) }, buzz = { vibrate() })

@@ -15,7 +15,7 @@ import org.json.JSONObject
 
 enum class Filter { ALL, ALERTS, BACKGROUND, PERMISSIONS, APPS }
 
-class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db", null, 3), EventStore {
+class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db", null, 4), EventStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE events(key TEXT PRIMARY KEY, time INTEGER, severity TEXT, kind TEXT, pkg TEXT, title TEXT, details TEXT)")
@@ -25,7 +25,33 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
         db.execSQL("CREATE TABLE battery(time INTEGER, level INTEGER, plugged INTEGER, temp REAL, charge INTEGER DEFAULT -1)")
         db.execSQL("CREATE INDEX battery_time ON battery(time)")
         createPower(db)
+        createSensorUse(db)
     }
+
+    /** v4: every camera and microphone use, for counts, durations and the expected-use baseline. */
+    private fun createSensorUse(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sensor_use(time INTEGER, sensor TEXT, pkg TEXT, candidates TEXT, duration INTEGER, lens TEXT, " +
+            "screen_on INTEGER, on_screen INTEGER, tag TEXT, proxy TEXT)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS sensor_use_time ON sensor_use(time)")
+    }
+
+    fun addSensorUse(u: app.veyl.core.SensorUse) {
+        writableDatabase.insert("sensor_use", null, ContentValues().apply {
+            put("time", u.time); put("sensor", u.sensor); put("pkg", u.pkg); put("candidates", u.candidates.joinToString(","))
+            put("duration", u.durationMs); put("lens", u.lens); put("screen_on", if (u.screenOn) 1 else 0)
+            put("on_screen", if (u.onScreen) 1 else 0); put("tag", u.tag); put("proxy", u.proxy)
+        })
+    }
+
+    override fun sensorUses(since: Long): List<app.veyl.core.SensorUse> =
+        readableDatabase.rawQuery("SELECT time,sensor,pkg,candidates,duration,lens,screen_on,on_screen,tag,proxy FROM sensor_use WHERE time>=? ORDER BY time",
+            arrayOf(since.toString())).use { c ->
+            buildList {
+                while (c.moveToNext()) add(app.veyl.core.SensorUse(c.getLong(0), c.getString(1), c.getString(2),
+                    c.getString(3).orEmpty().split(',').filter { it.isNotEmpty() }, c.getLong(4), c.getString(5),
+                    c.getInt(6) == 1, c.getInt(7) == 1, c.getString(8), c.getString(9)))
+            }
+        }
 
     /** v2: per-app battery readings for drain attribution and the unusual-use baseline. */
     private fun createPower(db: SQLiteDatabase) {
@@ -37,6 +63,7 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
         if (oldVersion < 2) createPower(db)
         // v3: the charge counter with every battery reading, for measured battery health.
         if (oldVersion < 3) db.execSQL("ALTER TABLE battery ADD COLUMN charge INTEGER DEFAULT -1")
+        if (oldVersion < 4) createSensorUse(db)
     }
 
     override fun addPowerSnapshot(s: PowerSnapshot) {
@@ -106,6 +133,7 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
     override fun prune(olderThan: Long) {
         writableDatabase.delete("events", "time < ?", arrayOf(olderThan.toString()))
         writableDatabase.delete("battery", "time < ?", arrayOf(olderThan.toString()))
+        writableDatabase.delete("sensor_use", "time < ?", arrayOf(olderThan.toString()))
     }
 
     fun events(filter: Filter = Filter.ALL, pkg: String? = null, limit: Int = 300): List<Event> {

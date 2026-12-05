@@ -127,7 +127,8 @@ fun relTime(t: Long, now: Long = System.currentTimeMillis()): String {
 }
 
 @Composable
-fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?) {
+fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?, summary: String? = null,
+              actions: (@Composable () -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val motion = LocalMotion.current
     val alert = e.severity == Severity.ALERT
@@ -153,6 +154,9 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
                 Icon(Icons.Rounded.ExpandMore, if (open) "Hide details" else "Show details", tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn })
             }
+            // Camera/mic: how long, screen on or off, how many times today, right under the title.
+            if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp))
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SeverityChip(e.severity)
@@ -166,6 +170,7 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp)) {
                     Text(e.details.ifBlank { "No extra details." }, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (actions != null) { Spacer(Modifier.height(6.dp)); actions() }
                     if (onOpen != null) {
                         Spacer(Modifier.height(6.dp))
                         Text("Open app details ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,

@@ -88,8 +88,8 @@ fun DeviceCheckCard(s: VeylState, open: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text("Device Check", style = MaterialTheme.typography.titleSmall)
-            Text(if (r.toFix == 0) "Your phone's security looks good" else "${r.toFix} thing${if (r.toFix == 1) "" else "s"} to fix",
-                style = MaterialTheme.typography.bodySmall, color = if (r.toFix == 0) Sev.green else Sev.amber)
+            Text(if (r.toFix == 0) "${r.grade} · your phone's security looks good" else "${r.grade} · ${r.toFix} thing${if (r.toFix == 1) "" else "s"} to fix",
+                style = MaterialTheme.typography.bodySmall, color = scoreColor(r.score))
             s.healthIssues.firstOrNull()?.let { Text(it.title, style = MaterialTheme.typography.bodySmall, color = it.status.color()) }
         }
         Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -110,9 +110,13 @@ fun DeviceCheckScreen(s: VeylState, back: () -> Unit, openApp: (String) -> Unit)
             }
         }
         if (r != null) {
-            item { ScoreHero(r.score, r.toFix) }
-            item { SectionLabel("Security") }
-            items(r.items, key = { it.id.name }) { CheckRow(s, it, { openFix(ctx, it.id) }, openApp) }
+            item { ScoreHero(r.score, r.grade, r.reason, r.toFix) }
+            // Only problems are listed; everything that passed folds into one line that opens on tap.
+            val problems = r.items.filter { it.status != CheckStatus.OK }
+            val passed = r.items.filter { it.status == CheckStatus.OK }
+            if (problems.isNotEmpty()) item { SectionLabel("To fix") }
+            items(problems, key = { it.id.name }) { CheckRow(s, it, { openFix(ctx, it.id) }, openApp) }
+            item { PassedRow(passed) }
         }
         // Shown only when something is wrong: a full disk or low memory, never a list of healthy numbers.
         if (s.healthIssues.isNotEmpty()) {
@@ -124,7 +128,7 @@ fun DeviceCheckScreen(s: VeylState, back: () -> Unit, openApp: (String) -> Unit)
 }
 
 @Composable
-private fun ScoreHero(score: Int, toFix: Int) {
+private fun ScoreHero(score: Int, grade: String, reason: String, toFix: Int) {
     val c = scoreColor(score)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
         .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,14 +140,14 @@ private fun ScoreHero(score: Int, toFix: Int) {
         }
         Spacer(Modifier.width(18.dp))
         Column {
-            Text(when { score >= 85 -> "Well protected"; score >= 60 -> "Could be safer"; else -> "At risk" },
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = c)
-            Text(if (toFix == 0) "Nothing to fix right now." else "$toFix thing${if (toFix == 1) "" else "s"} to fix. Tap Fix to open the right setting.",
+            Text(grade, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = c)
+            Text(if (toFix == 0) reason else "$reason${if (toFix > 1) " and ${toFix - 1} more" else ""}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
+/** One problem: a line with Fix; tapped, what someone could do, how to fix it, and the apps behind it. */
 @Composable
 private fun CheckRow(s: VeylState, item: CheckItem, fix: () -> Unit, openApp: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -151,32 +155,59 @@ private fun CheckRow(s: VeylState, item: CheckItem, fix: () -> Unit, openApp: (S
     var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
     val col = item.status.color()
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainer).clickable(enabled = item.apps.isNotEmpty()) { expanded = !expanded }
-        .padding(14.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(when (item.status) { CheckStatus.RISK -> Icons.Rounded.Error; CheckStatus.WARN -> Icons.Rounded.Warning; CheckStatus.OK -> Icons.Rounded.CheckCircle },
-                null, Modifier.size(22.dp), tint = col)
+        .background(MaterialTheme.colorScheme.surfaceContainer).clickable { expanded = !expanded }.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (item.status == CheckStatus.RISK) Icons.Rounded.Error else Icons.Rounded.Warning, null, Modifier.size(22.dp), tint = col)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall)
-                if (item.status != CheckStatus.OK || item.apps.isEmpty())
-                    Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (item.apps.isNotEmpty() && !expanded)
                     Text(item.apps.take(3).joinToString { s.label(it) } + if (item.apps.size > 3) " +${item.apps.size - 3}" else "",
                         style = MaterialTheme.typography.bodySmall, color = col, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (item.status != CheckStatus.OK) FilledTonalButton(onClick = { click(); fix() }, modifier = Modifier.padding(start = 8.dp)) { Text("Fix") }
+            FilledTonalButton(onClick = { click(); fix() }, modifier = Modifier.padding(start = 8.dp)) { Text("Fix") }
         }
-        if (expanded) item.apps.forEach { pkg ->
-            Row(Modifier.fillMaxWidth().clickable { openApp(pkg) }.padding(top = 10.dp, start = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                val icon = s.icon(pkg)
-                if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
-                else Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
-                Spacer(Modifier.width(10.dp))
-                Text(s.label(pkg), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = { click(); openAppSettings(ctx, pkg) }) { Text("Manage") }
+        if (expanded) Column(Modifier.padding(start = 34.dp, top = 8.dp)) {
+            if (item.risk.isNotBlank()) {
+                Text("What someone could do", style = MaterialTheme.typography.labelMedium, color = col)
+                Text(item.risk, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.size(6.dp))
+            }
+            Text("How to fix", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item.apps.forEach { pkg ->
+                Row(Modifier.fillMaxWidth().clickable { openApp(pkg) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val icon = s.icon(pkg)
+                    if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                    else Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                    Spacer(Modifier.width(10.dp))
+                    Text(s.label(pkg), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { click(); openAppSettings(ctx, pkg) }) { Text("Manage") }
+                }
             }
         }
     }
 }
 
+/** Everything that passed, folded into one line; opened, one short line per check, tap a line for its note. */
+@Composable
+private fun PassedRow(passed: List<CheckItem>) {
+    if (passed.isEmpty()) return
+    var open by rememberSaveable { mutableStateOf(false) }
+    var note by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).clip(RoundedCornerShape(20.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).clickable { open = !open }.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(22.dp), tint = Sev.green)
+            Spacer(Modifier.width(12.dp))
+            Text("${passed.size} checks passed", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(if (open) "⌃" else "›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (open) passed.forEach { p ->
+            Column(Modifier.fillMaxWidth().clickable { note = if (note == p.id.name) null else p.id.name }.padding(start = 34.dp, top = 8.dp)) {
+                Text("✓ ${p.title}", style = MaterialTheme.typography.bodyMedium)
+                if (note == p.id.name) Text(p.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

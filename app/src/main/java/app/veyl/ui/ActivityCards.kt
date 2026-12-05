@@ -96,7 +96,7 @@ fun RunningNowCard(s: VeylState) {
                 AppIcon(s.icon(pkg), label, 36.dp)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    Text((if (pkg in s.trusted) "Trusted · " else "") + "running ${since(t)}", style = MaterialTheme.typography.labelMedium,
+                    Text("running ${since(t)}", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton(onClick = { click(); openAppInfo(ctx, pkg) }, shape = RoundedCornerShape(50)) { Text("Stop", color = Sev.red) }
@@ -113,9 +113,9 @@ private val kindWord = mapOf("PHOTOS" to "photos", "VIDEOS" to "videos", "CAMERA
 @Composable
 fun WeekSection(s: VeylState) {
     val week = remember(s.events) { app.veyl.core.WeeklySummary.of(s.events, System.currentTimeMillis()) }
-    // Trusted apps (the phone's own and the ones you trust) are left out, so the list shows apps worth a look.
-    val trusted = s.trusted
-    val shown = remember(week, trusted) { week.apps.filter { it.pkg !in trusted } }
+    // Built-in system apps are left out of the list (still counted), so it shows apps worth a look.
+    val system = s.systemApps
+    val shown = remember(week, system) { week.apps.filter { it.pkg !in system } }
     val hidden = week.apps.size - shown.size
     var open by remember { mutableStateOf(false) }
     Column {
@@ -132,7 +132,7 @@ fun WeekSection(s: VeylState) {
         }
         AnimatedVisibility(open) {
             Column(Modifier.padding(top = 8.dp)) {
-                if (shown.isEmpty()) Text("Only trusted apps used private data this week.", style = MaterialTheme.typography.bodySmall,
+                if (shown.isEmpty()) Text("Only built-in system apps used private data this week.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 shown.take(5).forEach { a ->
                     val label = s.apps[a.pkg]?.label ?: a.pkg
@@ -149,7 +149,7 @@ fun WeekSection(s: VeylState) {
                         }
                     }
                 }
-                if (hidden > 0) Text("$hidden trusted app${if (hidden == 1) "" else "s"} not shown", style = MaterialTheme.typography.labelMedium,
+                if (hidden > 0) Text("$hidden system app${if (hidden == 1) "" else "s"} not shown", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
         }

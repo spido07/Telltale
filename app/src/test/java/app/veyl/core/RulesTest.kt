@@ -55,3 +55,26 @@ class RulesTest {
         assertTrue(!Rules.isTrustedInstaller(null))
     }
 }
+
+class RulesLiveWatchTest {
+    private val t = 1_000_000L
+    private fun use(pkg: String?, sensor: String, time: Long = t, dur: Long = 5_000) =
+        SensorUse(time, sensor, pkg, emptyList(), dur, null, true, true, null, null)
+
+    @Test fun accessTheLiveWatcherAlreadyRecordedIsDropped() {
+        val records = listOf(
+            AccessRecord("cam", "CAMERA", AccessState.OPEN, t + 200, false),
+            AccessRecord("rec", "RECORD_AUDIO", AccessState.BACKGROUND, t + 4_000, false),
+            AccessRecord("cam", "READ_CONTACTS", AccessState.OPEN, t + 200, false), // not a sensor: kept
+            AccessRecord("cam", "CAMERA", AccessState.OPEN, t + 600_000, false),    // another time: kept
+            AccessRecord("other", "CAMERA", AccessState.OPEN, t + 200, false),      // another app: kept
+        )
+        val left = Rules.notCovered(records, listOf(use("cam", "CAMERA"), use("rec", "MIC")))
+        assertEquals(listOf("cam:READ_CONTACTS", "cam:CAMERA", "other:CAMERA"), left.map { "${it.pkg}:${it.op}" })
+    }
+
+    @Test fun nothingRecordedLiveKeepsEverything() {
+        val records = listOf(AccessRecord("cam", "CAMERA", AccessState.OPEN, t, false))
+        assertEquals(records, Rules.notCovered(records, emptyList()))
+    }
+}

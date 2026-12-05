@@ -163,7 +163,6 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
     val score = PrivacyScore.score(a, weekAlerts(s, pkg))
     val history = remember(s.events, pkg) { s.events.filter { it.pkg == pkg } }
     val granted = PrivacyScore.sensitiveGranted(a)
-    val trusted = pkg in s.trusted
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,20 +192,6 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
                     granted.isEmpty() -> "This app has no sensitive permissions."
                     else -> "It holds ${granted.size} sensitive permission${if (granted.size == 1) "" else "s"}: ${granted.joinToString()}."
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable { s.setTrusted(pkg, !trusted) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (trusted) Icons.Rounded.VerifiedUser else Icons.Rounded.Shield, null, Modifier.size(22.dp),
-                    tint = if (trusted) Sev.green else MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("Trusted app", style = MaterialTheme.typography.titleSmall)
-                    Text(if (trusted) "Still recorded here, but no notifications about its data use or new permissions. Powerful access still alerts."
-                        else "Turn on for apps you rely on, like your phone or contacts app, to stop their notifications.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.Switch(trusted, { s.setTrusted(pkg, it) })
             }
         }
         item { SectionLabel("Access") }

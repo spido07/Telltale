@@ -29,8 +29,8 @@ class NotifySettings(ctx: Context) {
             quietEnabled = sp.getBoolean("quiet_on", d.quietEnabled),
             quietStart = sp.getInt("quiet_start", d.quietStart),
             quietEnd = sp.getInt("quiet_end", d.quietEnd),
-            trustedAdded = sp.getStringSet("trusted_added", emptySet())!!.toSet(),
-            trustedRemoved = sp.getStringSet("trusted_removed", emptySet())!!.toSet(),
+            expectedAdded = sp.getStringSet("expected_added", emptySet())!!.toSet(),
+            expectedRemoved = sp.getStringSet("expected_removed", emptySet())!!.toSet(),
             chargeLow = sp.getInt("charge_low", d.chargeLow), chargeHigh = sp.getInt("charge_high", d.chargeHigh),
             heatLimit = sp.getInt("heat_limit", d.heatLimit),
         )
@@ -39,7 +39,7 @@ class NotifySettings(ctx: Context) {
     fun save(p: NotifyPrefs) {
         sp.edit().putStringSet("enabled", p.enabled.map { it.name }.toSet()).putStringSet("muted", p.mutedApps)
             .putBoolean(PERM_CAT_SEEN, true).putBoolean(LOC_CAT_SEEN, true).putBoolean("quiet_on", p.quietEnabled).putInt("quiet_start", p.quietStart).putInt("quiet_end", p.quietEnd)
-            .putStringSet("trusted_added", p.trustedAdded).putStringSet("trusted_removed", p.trustedRemoved)
+            .putStringSet("expected_added", p.expectedAdded).putStringSet("expected_removed", p.expectedRemoved)
             .putInt("charge_low", p.chargeLow).putInt("charge_high", p.chargeHigh).putInt("heat_limit", p.heatLimit).apply()
     }
 
@@ -47,7 +47,7 @@ class NotifySettings(ctx: Context) {
 
     fun mute(pkg: String) = save(load().let { it.copy(mutedApps = it.mutedApps + pkg) })
 
-    fun trust(pkg: String) = save(load().let { it.copy(trustedAdded = it.trustedAdded + pkg, trustedRemoved = it.trustedRemoved - pkg) })
+    fun expect(key: String) = save(load().let { it.copy(expectedAdded = it.expectedAdded + key, expectedRemoved = it.expectedRemoved - key) })
 
     /** "pkg:CATEGORY" keys already notified today; older days are dropped. */
     fun notifiedToday(): Set<String> =
@@ -59,11 +59,11 @@ class NotifySettings(ctx: Context) {
     }
 }
 
-/** "Trust this app" button on an alert notification: the app joins Trusted apps. */
+/** "I expected this" button on an alert notification: this app's use of this kind of data becomes expected. */
 class MuteReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val pkg = intent.getStringExtra(EXTRA_PKG) ?: return
-        NotifySettings(ctx).trust(pkg)
+        val key = intent.getStringExtra(EXTRA_PKG) ?: return
+        NotifySettings(ctx).expect(key)
         ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra(EXTRA_ID, 0))
     }
 

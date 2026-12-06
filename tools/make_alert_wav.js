@@ -1,4 +1,4 @@
-// Synthesises Veyl's five warning tones (mono 16-bit 44.1 kHz, ~1.5 s each, -3 dBFS peak).
+// Synthesises Telltale's five warning tones (mono 16-bit 44.1 kHz, ~1.5 s each, -3 dBFS peak).
 // Usage: node tools/make_alert_wav.js <res/raw directory>
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +27,7 @@ function voice(freq, secs, { attack = 0.008, release = 0.04, decay = 0, h2 = 0.2
 const rest = (s) => voice(0, s);
 
 const sounds = {
-  // Two rising tone pairs — the original Veyl tone.
+  // Two rising tone pairs — the original tone.
   pulse: [voice(880, .18), voice(1320, .26), rest(.12), voice(880, .18), voice(1320, .26), rest(.5)],
   // Three bell strikes falling, long shimmering decay.
   chime: [voice(1568, .42, { decay: 6, h2: .25, h3: .1, release: .1 }), voice(1319, .42, { decay: 6, h2: .25, h3: .1, release: .1 }),

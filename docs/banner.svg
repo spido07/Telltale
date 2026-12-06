@@ -38,7 +38,7 @@
     <circle cx="300" cy="280" r="270" stroke-opacity="0.05" stroke-width="1.5"/>
   </g>
 
-  <!-- logo tile: the app's shield with the Veyl eye -->
+  <!-- logo tile: the app's shield with the Telltale eye -->
   <rect x="190" y="170" width="220" height="220" rx="56" fill="url(#tile)"/>
   <rect x="190" y="170" width="220" height="220" rx="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
   <g transform="translate(300 280) scale(7.2) translate(-12 -12)">
@@ -49,8 +49,8 @@
   </g>
 
   <g font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
-    <text x="560" y="230" font-size="104" font-weight="800" fill="url(#title)" letter-spacing="-3">Veyl</text>
-    <text x="566" y="282" font-size="34" font-weight="600" fill="#8B9CFF">Privacy Guard for Android</text>
+    <text x="560" y="230" font-size="104" font-weight="800" fill="url(#title)" letter-spacing="-3">Telltale</text>
+    <text x="566" y="282" font-size="34" font-weight="600" fill="#8B9CFF">Privacy Monitor for Android</text>
     <text x="566" y="336" font-size="24" fill="#B4B8CC">Know which apps use your camera, mic and private data.</text>
     <text x="566" y="368" font-size="24" fill="#B4B8CC">Everything stays on your phone.</text>
 
@@ -63,17 +63,17 @@
       <circle cx="858" cy="426" r="5" fill="#4FD69C"/>
       <text x="872" y="433" fill="#F2F3F8">No Internet access</text>
 
-      <rect x="566" y="462" width="176" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <rect x="566" y="462" width="216" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
       <circle cx="590" cy="484" r="5" fill="#FFC35C"/>
-      <text x="604" y="491" fill="#F2F3F8">Battery Health</text>
+      <text x="604" y="491" fill="#F2F3F8">Screen share alerts</text>
 
-      <rect x="756" y="462" width="148" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
-      <circle cx="780" cy="484" r="5" fill="#5CD6FF"/>
-      <text x="794" y="491" fill="#F2F3F8">Link Guard</text>
+      <rect x="796" y="462" width="158" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="820" cy="484" r="5" fill="#5CD6FF"/>
+      <text x="834" y="491" fill="#F2F3F8">6 languages</text>
 
-      <rect x="918" y="462" width="156" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
-      <circle cx="942" cy="484" r="5" fill="#C3A6FF"/>
-      <text x="956" y="491" fill="#F2F3F8">Android 11+</text>
+      <rect x="968" y="462" width="156" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.07" stroke="#8B9CFF" stroke-opacity="0.45"/>
+      <circle cx="992" cy="484" r="5" fill="#C3A6FF"/>
+      <text x="1006" y="491" fill="#F2F3F8">Android 11+</text>
     </g>
   </g>
 </svg>

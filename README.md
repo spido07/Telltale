@@ -18,7 +18,9 @@ No account, no ads, no trackers. Telltale has no Internet permission, so nothing
 
 - 🎥 **Live camera & mic alerts**: know instantly when an app turns on the camera or microphone, and whether you were using it.
 - 🕒 **Privacy timeline**: new apps, permission changes and powerful access (accessibility, device admin and more), in plain words.
-- 📱 **App privacy view**: every app ranked by what it can reach, plus apps you haven't opened in a month that still hold access.
+- 🖥️ **Screen alerts**: know when an app records or shares your screen, when your screen is cast to a TV, or when USB or wireless debugging is turned on.
+- 📊 **Today and this week**: alerts, camera & mic use and changes at a glance, with a 7-day chart.
+- 📱 **App privacy view**: every app ranked by what it can reach, plus an Unused tab for apps you no longer open that still hold access.
 - 🌐 **Your language**: English, Hindi, Tamil, Arabic, Spanish and Indonesian.
 - 🎨 **Your style**: light, dark or same as your phone.
 

@@ -2,6 +2,7 @@
 <p><b>Works straight after install, no computer needed:</b></p>
 <ul>
 <li>Live camera and microphone alerts, naming the app: the one on your screen, the one running in the background, or "one of" when Android can't tell. Never a guess shown as fact.</li>
+<li>Screen alerts: an app recording or sharing your screen, your screen cast to another display, or USB or wireless debugging turned on.</li>
 <li>New, updated and removed apps, and where they came from.</li>
 <li>Permissions given or taken away, and powerful access: Accessibility, device admin, notification access, all-files access.</li>
 <li>Running now, and apps you haven't opened in a month that still hold access.</li>

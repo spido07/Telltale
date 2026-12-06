@@ -34,5 +34,3 @@ data class Event(
     val key: String,
 )
 
-/** [chargeUah] is the fuel gauge's charge counter at that moment, or -1 when the phone did not report it. */
-data class BatterySample(val time: Long, val level: Int, val plugged: Boolean, val tempC: Double, val chargeUah: Long = -1)

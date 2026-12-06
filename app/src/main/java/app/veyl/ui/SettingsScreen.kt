@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MusicNote
@@ -79,133 +80,119 @@ import androidx.compose.runtime.mutableStateOf
 private const val DEVELOPER = "spido07"
 private const val REPO_URL = "https://github.com/spido07/Veyl"
 
-private const val ADB_GRANT = "adb shell \"pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS\""
+private const val ADB_GRANT = "adb shell pm grant app.veyl android.permission.GET_APP_OPS_STATS"
 
 @SuppressLint("BatteryLife")
 @Composable
-fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications: () -> Unit = {}, openLinks: () -> Unit = {}) {
+fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications: () -> Unit = {}) {
     val ctx = LocalContext.current
     fun open(i: Intent) = runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) }
-        item { SectionLabel("Setup") }
+        item { Text(L.s(app.veyl.R.string.settings_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_setup)) }
         item {
             Group {
-                Check("Notifications", if (s.notificationsOn) "Alerts can reach you" else "Tap to allow alerts", s.notificationsOn) { askNotifications() }
-                Check("Usage access", if (s.usageAccess) "Veyl can tell which app used the camera or mic"
-                    else "Tap, find Veyl and switch it on, so alerts can name the app", s.usageAccess) {
+                Check(L.s(app.veyl.R.string.notifications), if (s.notificationsOn) L.s(app.veyl.R.string.notif_on) else L.s(app.veyl.R.string.notif_off), s.notificationsOn) { askNotifications() }
+                Check(L.s(app.veyl.R.string.usage_access), if (s.usageAccess) L.s(app.veyl.R.string.usage_on)
+                    else L.s(app.veyl.R.string.usage_off), s.usageAccess) {
                     open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }
-                Check("Do Not Disturb access", if (s.dndAccess) "Alerts show even in Do Not Disturb" else "Tap, then switch on Veyl", s.dndAccess) {
+                Check(L.s(app.veyl.R.string.dnd_access), if (s.dndAccess) L.s(app.veyl.R.string.dnd_on) else L.s(app.veyl.R.string.dnd_off), s.dndAccess) {
                     open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 }
-                Check("Battery unrestricted", (if (s.neverSleeping) "Your phone won't pause Veyl's checks" else "Tap and choose Allow, so checks keep running") +
-                    (s.lastCheck?.let { " · last check " + app.veyl.ui.components.relTime(it).substringAfter(" · ") } ?: ""), s.neverSleeping) {
+                Check(L.s(app.veyl.R.string.run_bg), (if (s.neverSleeping) L.s(app.veyl.R.string.run_bg_on) else L.s(app.veyl.R.string.run_bg_off)) +
+                    (s.lastCheck?.let { L.s(app.veyl.R.string.last_check, app.veyl.ui.components.relTime(it).substringAfter(" · ")) } ?: ""), s.neverSleeping) {
                     open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
                 }
             }
         }
         item { AdvancedSetup(s) }
-        item { SectionLabel("Alerts") }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_alerts)) }
         item {
             Group {
                 Row(Modifier.fillMaxWidth().clickable { openNotifications() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Notifications", style = MaterialTheme.typography.titleSmall)
-                        Text("${s.notifyPrefs.enabled.size} types on · ${s.notifyPrefs.expectedAdded.size} expected" +
-                            if (s.notifyPrefs.quietEnabled) " · quiet hours on" else "", style = MaterialTheme.typography.bodySmall,
+                        Text(L.s(app.veyl.R.string.notifications), style = MaterialTheme.typography.titleSmall)
+                        Text(L.s(app.veyl.R.string.notif_summary, s.notifyPrefs.enabled.size, s.notifyPrefs.expectedAdded.size) +
+                            if (s.notifyPrefs.quietEnabled) L.s(app.veyl.R.string.quiet_on_suffix) else "", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Toggle("Respect silent mode", "Off: the warning plays even on Silent or Do Not Disturb, like an alarm.", s.respectSilent, s::changeRespectSilent)
+                Toggle(L.s(app.veyl.R.string.respect_silent), L.s(app.veyl.R.string.respect_silent_sub), s.respectSilent, s::changeRespectSilent)
             }
         }
-        item { SectionLabel("Charge alarms") }
-        item { ChargeAlarmsCard(s) }
-        item { SectionLabel("Warning sound") }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_sound)) }
         item {
             Group {
-                Text("Plays at your alarm volume. Tap a sound to choose it.", style = MaterialTheme.typography.bodySmall,
+                Text(L.s(app.veyl.R.string.sound_hint), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-                WarningSound.entries.forEachIndexed { i, w ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SoundRow(w.label, chosen = s.sound == w, playing = s.playingSound == w, choose = { s.chooseSound(w) }, play = { s.previewSound(w) })
+                // All sounds as one row of chips: tap to choose and hear it, tap the playing one again to stop it.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WarningSound.entries.forEach { w ->
+                        val playing = s.playingSound == w
+                        FilterChip(s.sound == w, { if (playing) s.previewSound(w) else s.chooseSound(w) }, { Text(w.label) },
+                            leadingIcon = { Icon(if (playing) Icons.Rounded.StopCircle else Icons.Rounded.PlayCircle,
+                                if (playing) L.s(app.veyl.R.string.stop_sound, w.label) else L.s(app.veyl.R.string.play_sound, w.label), Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(50))
+                    }
                 }
-                Toggle("Spoken alerts", "Off by default. When on, a short English voice line follows the tone, e.g. " +
-                    "\"An app read your contacts in the background\". Follows quiet hours and silent mode like the tone.", s.voiceOn, s::setVoice)
+                Toggle(L.s(app.veyl.R.string.spoken), L.s(app.veyl.R.string.spoken_sub), s.voiceOn, s::setVoice)
             }
         }
-        item { SectionLabel("Appearance") }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_appearance)) }
         item { Group { Appearance() } }
-        item { Group { Toggle("Button sounds", "A soft click on Fix, Manage, Stop and Check now.", s.buttonSounds, s::changeButtonSounds) } }
-        item { SectionLabel("Link Guard") }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_language)) }
+        item { Group { LanguagePicker() } }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_checking)) }
         item {
             Group {
-                Text("Checks links for scams, look-alike addresses and IP loggers, entirely on this phone. " +
-                    "Android only lets the app on screen read the clipboard, so Veyl checks a link when you:",
+                Text(L.s(app.veyl.R.string.realtime_title), style = MaterialTheme.typography.titleSmall)
+                Text(L.s(app.veyl.R.string.realtime_body),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf("Select text anywhere and choose \"Check with Veyl\"", "Share a link to Veyl",
-                    "Tap the \"Check copied link\" Quick Settings tile (add it by editing your quick settings)",
-                    "Open Veyl, if the setting below is on").forEach {
-                    Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
-                }
-                Toggle("Check copied links when Veyl opens", "Only links copied since the last check. A risky link shows a warning.",
-                    s.linkCheckOnOpen, s::setLinkCheck)
-                androidx.compose.material3.Button(onClick = openLinks, shape = RoundedCornerShape(50)) { Text("Open Link Guard") }
             }
         }
-        item { SectionLabel("Checking") }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_data)) }
         item {
             Group {
-                Toggle("Real-time protection", "Alerts within seconds when an app is given a permission, and checks app activity every minute. " +
-                    "Shows a small permanent notification. Off: Veyl checks about every 15 minutes, so alerts can be 15–30 minutes late.",
-                    s.fastMode, s::setFast)
-            }
-        }
-        item { SectionLabel("Data") }
-        item {
-            Group {
-                Text("History is kept on this phone for 90 days. Veyl has no internet permission, so nothing can leave the phone.",
+                Text(L.s(app.veyl.R.string.data_body),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 var confirm by remember { mutableStateOf(false) }
-                TextButton(onClick = { confirm = true }) { Text("Clear history", color = Sev.red) }
+                TextButton(onClick = { confirm = true }) { Text(L.s(app.veyl.R.string.clear_history), color = Sev.red) }
                 if (confirm) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { confirm = false },
-                    title = { Text("Clear all history?") },
+                    title = { Text(L.s(app.veyl.R.string.clear_title)) },
                     text = {
-                        Text("This deletes everything Veyl has recorded on this phone: app and permission changes, camera, mic and data use, " +
-                            "and battery readings (charts and the measured battery health start again). It can't be undone.\n\n" +
-                            "Your settings and expected uses are kept.")
+                        Text(L.s(app.veyl.R.string.clear_body))
                     },
                     confirmButton = {
                         TextButton(onClick = {
                             confirm = false
                             s.clearHistory()
-                            Toast.makeText(ctx, "History cleared", Toast.LENGTH_SHORT).show()
-                        }) { Text("Clear", color = Sev.red) }
+                            Toast.makeText(ctx, L.s(app.veyl.R.string.history_cleared), Toast.LENGTH_SHORT).show()
+                        }) { Text(L.s(app.veyl.R.string.clear), color = Sev.red) }
                     },
-                    dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.s(app.veyl.R.string.cancel)) } },
                 )
             }
         }
-        item { SectionLabel("About") }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_about)) }
         item {
             Group {
                 val pi = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
                 val updated = pi?.lastUpdateTime?.let { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) }
-                Text("Veyl: Privacy Guard ${pi?.versionName ?: ""}", style = MaterialTheme.typography.titleSmall)
-                Text("Developed by $DEVELOPER" + (updated?.let { " · updated $it" } ?: ""), style = MaterialTheme.typography.bodySmall,
+                Text(L.s(app.veyl.R.string.about_name, (pi?.versionName ?: "")), style = MaterialTheme.typography.titleSmall)
+                Text(L.s(app.veyl.R.string.developed_by, DEVELOPER) + (updated?.let { L.s(app.veyl.R.string.updated_on, it) } ?: ""), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth().clickable { open(Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL))) }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Source code & updates", style = MaterialTheme.typography.titleSmall)
+                        Text(L.s(app.veyl.R.string.source_code), style = MaterialTheme.typography.titleSmall)
                         Text(REPO_URL.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                     Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Open source. Inter font under SIL Open Font License.", style = MaterialTheme.typography.labelMedium,
+                Text(L.s(app.veyl.R.string.open_source), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -240,20 +227,6 @@ private fun Check(title: String, sub: String, ok: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun SoundRow(name: String, chosen: Boolean, playing: Boolean, choose: () -> Unit, play: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = choose).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = chosen, onClick = choose)
-        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp),
-            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
-        IconButton(onClick = play) {
-            Icon(if (playing) Icons.Rounded.StopCircle else Icons.Rounded.PlayCircle, if (playing) "Stop $name" else "Play $name",
-                tint = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp))
-        }
-    }
-}
-
-@Composable
 private fun Appearance() {
     val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,10 +238,10 @@ private fun Appearance() {
                 .clickable { ThemePrefs.set(ctx, m) }.padding(horizontal = 4.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(when (m) { ThemeMode.SYSTEM -> Icons.Rounded.PhoneAndroid; ThemeMode.LIGHT -> Icons.Rounded.LightMode; ThemeMode.DARK -> Icons.Rounded.DarkMode },
                     null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(when (m) { ThemeMode.SYSTEM -> "Phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
+                Text(when (m) { ThemeMode.SYSTEM -> L.s(app.veyl.R.string.theme_phone); ThemeMode.LIGHT -> L.s(app.veyl.R.string.theme_light); ThemeMode.DARK -> L.s(app.veyl.R.string.theme_dark) },
                     style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(top = 6.dp),
                     color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                Text(when (m) { ThemeMode.SYSTEM -> "follows phone"; ThemeMode.LIGHT -> "always light"; ThemeMode.DARK -> "always dark" },
+                Text(when (m) { ThemeMode.SYSTEM -> L.s(app.veyl.R.string.theme_phone_sub); ThemeMode.LIGHT -> L.s(app.veyl.R.string.theme_light_sub); ThemeMode.DARK -> L.s(app.veyl.R.string.theme_dark_sub) },
                     style = MaterialTheme.typography.labelSmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
@@ -287,7 +260,7 @@ private fun Toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Un
     }
 }
 
-/** Optional, for people with a computer: two extra permissions add the full access history and per-app battery use. */
+/** Optional, for people with a computer: one extra permission adds the full access history. */
 @Composable
 private fun AdvancedSetup(s: VeylState) {
     val ctx = LocalContext.current
@@ -295,23 +268,65 @@ private fun AdvancedSetup(s: VeylState) {
     Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Advanced: full access history", style = MaterialTheme.typography.titleSmall)
-                Text(if (s.grants.accessHistory) "On: every camera and mic user is named; contacts, SMS, location and photo reads are tracked" else "Names every camera and mic user · needs a computer, once",
+                Text(L.s(app.veyl.R.string.adv_title), style = MaterialTheme.typography.titleSmall)
+                Text(if (s.grants.accessHistory) L.s(app.veyl.R.string.adv_on) else L.s(app.veyl.R.string.adv_off),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(if (open) "−" else "+", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-            Text("Android lets an app read the history of contacts, SMS, call log, location and photo use only after a one-time command from a computer " +
-                "(Android's free platform-tools, with USB debugging on for a minute). Nothing is installed and nothing goes online. Run:",
+            Text(L.s(app.veyl.R.string.adv_body),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(ADB_GRANT, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(vertical = 8.dp).clickable {
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", ADB_GRANT))
-                    Toast.makeText(ctx, "Command copied", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, L.s(app.veyl.R.string.command_copied), Toast.LENGTH_SHORT).show()
                 })
-            Text("Tap the command to copy it. You can switch USB debugging off again afterwards.", style = MaterialTheme.typography.labelSmall,
+            Text(L.s(app.veyl.R.string.adv_hint), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Languages Telltale is translated into: the tag Android uses, and the name in that language. */
+private val LANGUAGES = listOf("en" to "English", "hi" to "हिन्दी", "ta" to "தமிழ்", "ar" to "العربية", "es" to "Español", "in" to "Bahasa Indonesia")
+
+@Composable
+private fun LanguagePicker() {
+    val ctx = LocalContext.current
+    if (android.os.Build.VERSION.SDK_INT < 33) {
+        Text(L.s(app.veyl.R.string.language_old_android), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val lm = ctx.getSystemService(android.app.LocaleManager::class.java)
+    // Empty: follow the phone. Choosing one recreates the screen in that language.
+    val current = lm.applicationLocales.takeIf { !it.isEmpty }?.get(0)?.language.orEmpty()
+    val options = listOf("" to L.s(app.veyl.R.string.language_phone)) + LANGUAGES
+    fun isChosen(tag: String) = current == tag || (tag == "in" && current == "id")
+    var open by remember { mutableStateOf(false) }
+    // One row with the current language; the full list opens in a dialog, so the section stays short.
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(options.firstOrNull { isChosen(it.first) }?.second ?: options[0].second, style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f).padding(start = 12.dp))
+        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) androidx.compose.material3.AlertDialog(onDismissRequest = { open = false },
+        title = { Text(L.s(app.veyl.R.string.sec_language)) },
+        text = {
+            Column {
+                options.forEach { (tag, name) ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                        open = false
+                        lm.applicationLocales = if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = isChosen(tag), onClick = null)
+                        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp),
+                            fontWeight = if (isChosen(tag)) FontWeight.SemiBold else FontWeight.Normal)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { open = false }) { Text(L.s(app.veyl.R.string.cancel)) } })
 }

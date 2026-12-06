@@ -21,6 +21,8 @@ object LiveWatch {
     private var handler: Handler? = null
     private val modeListener = AppOpsManager.OnOpChangedListener { op, pkg -> poke("mode $op $pkg") }
     private var activeListener: Any? = null
+    private var displayListener: android.hardware.display.DisplayManager.DisplayListener? = null
+    private var debugObserver: android.database.ContentObserver? = null
     var activeWatching = false; private set
 
     @Synchronized fun start(ctx: Context) {
@@ -40,6 +42,22 @@ object LiveWatch {
             aom.startWatchingActive(ops.toTypedArray(), app.mainExecutor, l)
             activeListener = l; activeWatching = true
         }.onFailure { Log.i(TAG, "active watch unavailable: $it") }
+        // Casting or mirroring to a TV, and USB or wireless debugging being switched on: check at once, not at the next timer.
+        runCatching {
+            val l = object : android.hardware.display.DisplayManager.DisplayListener {
+                override fun onDisplayAdded(id: Int) = poke("display + $id")
+                override fun onDisplayRemoved(id: Int) = poke("display - $id")
+                override fun onDisplayChanged(id: Int) {}
+            }
+            app.getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(l, handler)
+            displayListener = l
+        }.onFailure { Log.i(TAG, "display watch unavailable: $it") }
+        runCatching {
+            val o = object : android.database.ContentObserver(handler) { override fun onChange(selfChange: Boolean) = poke("debugging setting") }
+            for (name in listOf(android.provider.Settings.Global.ADB_ENABLED, "adb_wifi_enabled"))
+                app.contentResolver.registerContentObserver(android.provider.Settings.Global.getUriFor(name), false, o)
+            debugObserver = o
+        }.onFailure { Log.i(TAG, "settings watch unavailable: $it") }
         appCtx = app
         Log.i(TAG, "watching $watched ops for mode changes, active=$activeWatching")
     }
@@ -49,6 +67,9 @@ object LiveWatch {
         runCatching { aom.stopWatchingMode(modeListener) }
         (activeListener as? AppOpsManager.OnOpActiveChangedListener)?.let { runCatching { aom.stopWatchingActive(it) } }
         activeListener = null; activeWatching = false
+        displayListener?.let { l -> runCatching { ctx.applicationContext.getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(l) } }
+        debugObserver?.let { o -> runCatching { ctx.applicationContext.contentResolver.unregisterContentObserver(o) } }
+        displayListener = null; debugObserver = null
         thread?.quitSafely(); thread = null; handler = null
     }
 

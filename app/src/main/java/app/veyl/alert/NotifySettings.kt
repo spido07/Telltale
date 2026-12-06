@@ -23,6 +23,8 @@ class NotifySettings(ctx: Context) {
         var enabled = if (saved != null && !sp.getBoolean(PERM_CAT_SEEN, false)) saved + NotifyCategory.PERMISSION else saved
         // Location warnings are on by default from 2.0: choices saved before then get them switched on once.
         if (enabled != null && !sp.getBoolean(LOC_CAT_SEEN, false)) enabled = enabled + NotifyCategory.LOCATION
+        // Screen recording & sharing warnings arrived later: choices saved before then get them switched on once.
+        if (enabled != null && !sp.getBoolean(SCREEN_CAT_SEEN, false)) enabled = enabled + NotifyCategory.SCREEN
         return NotifyPrefs(
             enabled = enabled ?: d.enabled,
             mutedApps = sp.getStringSet("muted", emptySet())!!.toSet(),
@@ -31,19 +33,17 @@ class NotifySettings(ctx: Context) {
             quietEnd = sp.getInt("quiet_end", d.quietEnd),
             expectedAdded = sp.getStringSet("expected_added", emptySet())!!.toSet(),
             expectedRemoved = sp.getStringSet("expected_removed", emptySet())!!.toSet(),
-            chargeLow = sp.getInt("charge_low", d.chargeLow), chargeHigh = sp.getInt("charge_high", d.chargeHigh),
-            heatLimit = sp.getInt("heat_limit", d.heatLimit),
         )
     }
 
     fun save(p: NotifyPrefs) {
         sp.edit().putStringSet("enabled", p.enabled.map { it.name }.toSet()).putStringSet("muted", p.mutedApps)
-            .putBoolean(PERM_CAT_SEEN, true).putBoolean(LOC_CAT_SEEN, true).putBoolean("quiet_on", p.quietEnabled).putInt("quiet_start", p.quietStart).putInt("quiet_end", p.quietEnd)
+            .putBoolean(PERM_CAT_SEEN, true).putBoolean(LOC_CAT_SEEN, true).putBoolean(SCREEN_CAT_SEEN, true).putBoolean("quiet_on", p.quietEnabled).putInt("quiet_start", p.quietStart).putInt("quiet_end", p.quietEnd)
             .putStringSet("expected_added", p.expectedAdded).putStringSet("expected_removed", p.expectedRemoved)
-            .putInt("charge_low", p.chargeLow).putInt("charge_high", p.chargeHigh).putInt("heat_limit", p.heatLimit).apply()
+            .remove("charge_low").remove("charge_high").remove("heat_limit").apply()
     }
 
-    private companion object { const val PERM_CAT_SEEN = "perm_cat_seen"; const val LOC_CAT_SEEN = "loc_cat_seen" }
+    private companion object { const val PERM_CAT_SEEN = "perm_cat_seen"; const val LOC_CAT_SEEN = "loc_cat_seen"; const val SCREEN_CAT_SEEN = "screen_cat_seen" }
 
     fun mute(pkg: String) = save(load().let { it.copy(mutedApps = it.mutedApps + pkg) })
 

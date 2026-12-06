@@ -10,14 +10,12 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.BatteryManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import app.veyl.core.AccessRecord
 import app.veyl.core.AccessState
 import app.veyl.core.AppSnapshot
 import app.veyl.core.Rules
-import app.veyl.core.BatterySample
 import app.veyl.work.Grants
 import app.veyl.work.Source
 
@@ -148,6 +146,35 @@ class Collector(private val ctx: Context) : Source {
         }
     }.getOrNull()
 
+    /**
+     * Latest screen recording or sharing per app: Android logs each start of a screen capture under the PROJECT_MEDIA
+     * app-op. Needs GET_APP_OPS_STATS; null without it. Same binder call as above.
+     */
+    override fun screenCaptures(): List<app.veyl.core.ScreenCapture>? = runCatching<List<app.veyl.core.ScreenCapture>?> {
+        val aom = ctx.getSystemService(AppOpsManager::class.java)
+        val list = AppOpsManager::class.java.getMethod("getPackagesForOps", Array<String>::class.java)
+            .invoke(aom, arrayOf("android:project_media")) as? List<*> ?: return@runCatching null
+        val all = 0x1F
+        buildList {
+            for (po in list) {
+                po ?: continue
+                val pkg = po.javaClass.getMethod("getPackageName").invoke(po) as String
+                for (e in po.javaClass.getMethod("getOps").invoke(po) as List<*>) {
+                    e ?: continue
+                    val time = e.javaClass.getMethod("getLastAccessTime", Int::class.javaPrimitiveType).invoke(e, all) as Long
+                    if (time > 0) add(app.veyl.core.ScreenCapture(pkg, time))
+                }
+            }
+        }
+    }.getOrNull()
+
+    /** TVs and other displays the screen is cast or mirrored to (public "presentation" displays; built-in screens are not listed). */
+    override fun externalDisplays(): List<String>? = runCatching {
+        ctx.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .filter { it.displayId != android.view.Display.DEFAULT_DISPLAY }.map { it.name }
+    }.getOrNull()
+
     /** The signing certificate's subject, e.g. "CN=…, O=Samsung Corporation, …"; null if unreadable. */
     fun signerSubject(pkg: String): String? = runCatching {
         val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return@runCatching null
@@ -162,157 +189,20 @@ class Collector(private val ctx: Context) : Source {
 
     override fun grants() = Grants(
         appOps = has("android.permission.GET_APP_OPS_STATS"),
-        batteryStats = has("android.permission.BATTERY_STATS"),
     )
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
-    override fun battery(): BatterySample {
-        val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val plugged = (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        val temp = (i?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
-        val charge = app.veyl.core.HealthMath.normalizeUah(chargeCounterUah()) ?: -1L
-        return BatterySample(System.currentTimeMillis(), if (level >= 0) level * 100 / scale else 0, plugged, temp, charge)
-    }
-
-    /**
-     * The phone's own battery health in percent (Android 14+), only where it reports one; null otherwise.
-     * BatteryManager.BATTERY_PROPERTY_STATE_OF_HEALTH (10) is readable only with BATTERY_STATS on most phones.
-     */
-    fun systemHealthPercent(): Int? = if (android.os.Build.VERSION.SDK_INT < 34) null else runCatching {
-        ctx.getSystemService(BatteryManager::class.java).getIntProperty(10).takeIf { it in 1..100 }
-    }.getOrNull()
-
-    /** Capacity when new from Android's power profile (no permission). Rejects the 1000 mAh placeholder some phones ship. */
-    fun powerProfileMah(): Int? = runCatching {
-        val c = Class.forName("com.android.internal.os.PowerProfile")
-        val p = c.getConstructor(android.content.Context::class.java).newInstance(ctx)
-        (c.getMethod("getBatteryCapacity").invoke(p) as Double).toInt().takeIf { it in 1500..20_000 }
-    }.getOrNull()
-
-    /** Phone-wide security settings for the Device Check: all public, read-only. */
-    fun deviceFacts(): app.veyl.core.DeviceFacts {
-        val cr = ctx.contentResolver
-        fun global(name: String) = runCatching { Settings.Global.getInt(cr, name, 0) == 1 }.getOrDefault(false)
-        fun secure(name: String, def: Int) = runCatching { Settings.Secure.getInt(cr, name, def) }.getOrDefault(def)
-        val ime = runCatching { Settings.Secure.getString(cr, Settings.Secure.DEFAULT_INPUT_METHOD) }.getOrNull()?.substringBefore('/')
-        return app.veyl.core.DeviceFacts(
+    /** Phone-wide security settings watched for changes (all public, read-only). */
+    override fun securityState(): app.veyl.core.SecurityState {
+        fun global(name: String) = runCatching { Settings.Global.getInt(ctx.contentResolver, name, 0) == 1 }.getOrDefault(false)
+        return app.veyl.core.SecurityState(
             screenLock = runCatching { ctx.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure }.getOrDefault(true),
-            securityPatch = android.os.Build.VERSION.SECURITY_PATCH.orEmpty(),
             developerOptions = global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED),
             usbDebugging = global(Settings.Global.ADB_ENABLED),
-            wirelessDebugging = global("adb_wifi_enabled"),
-            rooted = rooted(),
-            bootUnlocked = sysProp("ro.boot.verifiedbootstate").let { it.isNotEmpty() && it != "green" } || sysProp("ro.boot.flash.locked") == "0",
-            userCaCerts = runCatching {
-                val ks = java.security.KeyStore.getInstance("AndroidCAStore").apply { load(null) }
-                ks.aliases().toList().count { it.startsWith("user:") }
-            }.getOrDefault(0),
-            keyboard = ime,
-            keyboardLabel = ime?.let { labelOf(it) },
-            keyboardSystem = ime == null || isSystem(ime),
-            // Shown only when notifications are on the lock screen and their content is allowed there.
-            lockScreenContent = secure("lock_screen_show_notifications", 1) == 1 && secure("lock_screen_allow_private_notifications", 1) == 1,
-            screenTimeoutMs = runCatching { Settings.System.getLong(cr, Settings.System.SCREEN_OFF_TIMEOUT) }.getOrDefault(30_000L),
-            // No network permission (Veyl promises none): a VPN shows up as a tun/ppp interface; Private DNS from its setting.
-            vpnActive = runCatching { java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { it.isUp && (it.name.startsWith("tun") || it.name.startsWith("ppp")) } }.getOrDefault(false),
-            privateDns = runCatching { Settings.Global.getString(cr, "private_dns_mode") }.getOrNull()?.let { it != "off" },
+            adbWifi = global("adb_wifi_enabled"), // Settings.Global.ADB_WIFI_ENABLED, readable by any app
+            patch = android.os.Build.VERSION.SECURITY_PATCH.orEmpty(),
         )
-    }
-
-    /** A su binary in the usual places, or a root manager app. Reads files and the app list only; never runs anything. */
-    private fun rooted(): Boolean {
-        val paths = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/system/sd/xbin/su", "/data/local/xbin/su",
-            "/data/local/bin/su", "/system/bin/failsafe/su", "/debug_ramdisk/su")
-        if (paths.any { runCatching { java.io.File(it).exists() }.getOrDefault(false) }) return true
-        return listOf("com.topjohnwu.magisk", "me.weishu.kernelsu", "eu.chainfire.supersu", "com.noshufou.android.su")
-            .any { runCatching { pm.getPackageInfo(it, 0); true }.getOrDefault(false) }
-    }
-
-    /** A read-only system property ("" when unknown or not readable). */
-    private fun sysProp(name: String): String = runCatching {
-        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as String
-    }.getOrDefault("")
-
-    override fun securityState(): app.veyl.core.SecurityState =
-        app.veyl.core.SecurityState.of(deviceFacts(), runCatching { ctx.getSystemService(android.os.PowerManager::class.java).currentThermalStatus }.getOrDefault(0))
-
-    /** Storage and memory right now, for Device Check's health warnings. */
-    fun healthFacts(): app.veyl.core.HealthFacts {
-        val stat = runCatching { android.os.StatFs(android.os.Environment.getDataDirectory().path) }.getOrNull()
-        val mem = android.app.ActivityManager.MemoryInfo().also { m -> runCatching { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(m) } }
-        return app.veyl.core.HealthFacts(stat?.availableBytes ?: 0, stat?.totalBytes ?: 0, mem.availMem, mem.totalMem, mem.lowMemory)
-    }
-
-    fun voltage(): Double? = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        ?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)?.takeIf { it > 0 }?.let { it / 1000.0 }
-
-    /** Battery current right now (µA or mA depending on the phone; see LivePower). 0 when unknown. */
-    fun currentNowRaw(): Int = runCatching {
-        ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-    }.getOrDefault(0).let { if (it == Int.MIN_VALUE) 0 else it }
-
-    fun chargeTimeRemainingMs(): Long? =
-        ctx.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining().takeIf { it > 0 }
-
-    /** Fuel-gauge charge counter in µAh at the current level (public API, no permission needed). */
-    fun chargeCounterUah(): Long = runCatching {
-        ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toLong()
-    }.getOrDefault(-1L)
-
-    /** Battery usage since the last full charge from BatteryStatsManager over binder (needs BATTERY_STATS); null if unavailable. */
-    private fun usageStats(): Pair<Double, List<Pair<Int, Double>>>? = runCatching<Pair<Double, List<Pair<Int, Double>>>?> {
-        val bsm = ctx.getSystemService("batterystats") ?: return@runCatching null
-        val stats = bsm.javaClass.getMethod("getBatteryUsageStats").invoke(bsm) ?: return@runCatching null
-        try {
-            val cap = stats.javaClass.getMethod("getBatteryCapacity").invoke(stats) as Double
-            val uids = (stats.javaClass.getMethod("getUidBatteryConsumers").invoke(stats) as List<*>).mapNotNull { u ->
-                u ?: return@mapNotNull null
-                val uid = u.javaClass.getMethod("getUid").invoke(u) as Int
-                val mah = u.javaClass.getMethod("getConsumedPower").invoke(u) as Double
-                if (uid >= 10_000) uid to mah else null
-            }.sortedByDescending { it.second }
-            cap to uids
-        } finally { runCatching { stats.javaClass.getMethod("close").invoke(stats) } }
-    }.getOrNull()
-
-    /** Each app's battery use since the last full charge, by package (shared-uid apps count under their first package). */
-    override fun appPower(): Map<String, Double>? {
-        val (_, uids) = usageStats() ?: return null
-        return uids.filter { it.second > 0.05 }.mapNotNull { (uid, mah) ->
-            pm.getPackagesForUid(uid)?.firstOrNull()?.let { it to mah }
-        }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
-    }
-
-    /** Design capacity in mAh; null if the phone does not report it. */
-    fun designCapacityMah(): Int? = usageStats()?.first?.takeIf { it > 0 }?.toInt()
-
-    /** Android's condition flag and (Android 14+) cycle count; Samsung often reports 0 cycles. */
-    fun conditionAndCycles(): Pair<String, Int?> {
-        val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val cond = when (i?.getIntExtra(BatteryManager.EXTRA_HEALTH, 0)) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheating"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
-            BatteryManager.BATTERY_HEALTH_COLD -> "Too cold"
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
-            else -> "Unknown"
-        }
-        val cycles = if (android.os.Build.VERSION.SDK_INT < 34) null else i?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1)?.takeIf { it > 0 }
-        return cond to cycles
-    }
-
-    /** Apps that used the most battery since the last full charge, as (label, percent of capacity). */
-    fun topBatteryApps(limit: Int = 4): List<Pair<String, Double>> {
-        val (cap, uids) = usageStats() ?: return emptyList()
-        if (cap <= 0) return emptyList()
-        return uids.take(limit).mapNotNull { (uid, mah) ->
-            val pkg = pm.getPackagesForUid(uid)?.firstOrNull() ?: return@mapNotNull null
-            labelOf(pkg) to mah * 100.0 / cap
-        }
     }
 
     /** True when the user switched on Usage access for Veyl in phone settings. */

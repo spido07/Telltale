@@ -65,7 +65,7 @@ class NotifyFilterTest {
     @Test fun defaultsAreImportantOnly() {
         assertTrue(NotifyCategory.PHOTOS in defaults.enabled)
         assertTrue(NotifyCategory.SPECIAL_ACCESS in defaults.enabled)
-        assertFalse(NotifyCategory.UNPLUG in defaults.enabled)
+        assertFalse(NotifyCategory.CLIPBOARD in defaults.enabled)
         assertTrue(NotifyCategory.LOCATION in defaults.enabled)
     }
 
@@ -75,4 +75,22 @@ class NotifyFilterTest {
         assertTrue(CheckGate.shouldRun(lastCheck = 1_000_000 - 11 * 60_000, now = 1_000_000, force = false))
         assertTrue(CheckGate.shouldRun(lastCheck = 1_000_000 - 60_000, now = 1_000_000, force = true))
     }
+
+    @Test fun noBatteryCategoriesLeft() {
+        assertEquals(listOf("PHOTOS", "CAMERA", "MIC", "SMS", "CALL_LOG", "CONTACTS", "LOCATION", "CLIPBOARD", "PERMISSION", "NEW_APP", "SPECIAL_ACCESS", "SCREEN"),
+            NotifyCategory.entries.map { it.name })
+    }
+
+    private fun screen(sev: Severity = Severity.ALERT) = Event(5 * 60_000, sev, "screen", null, "Your screen is being shown on another display", "", "screen:display:1:5")
+
+    @Test fun screenAccessHasItsOwnCategoryOnByDefault() {
+        assertEquals(NotifyCategory.SCREEN, NotifyFilter.categoryOf(screen()))
+        assertEquals(NotifyCategory.SCREEN, NotifyFilter.categoryOf(Event(0, Severity.ALERT, "security", null, "USB debugging was turned on", "", "security:usb_on:0")))
+        assertEquals(NotifyCategory.SCREEN, NotifyFilter.categoryOf(Event(0, Severity.ALERT, "security", null, "Wireless debugging was turned on", "", "security:wifi_debug_on:0")))
+        assertEquals(null, NotifyFilter.categoryOf(screen(Severity.NORMAL)))     // a built-in recorder is only logged
+        assertTrue(NotifyCategory.SCREEN in defaults.enabled)
+    }
+
+    @Test fun screenAlertWithoutAnAppStillNotifies() =
+        assertEquals(1, NotifyFilter.select(listOf(screen()), defaults, emptySet(), 600).notify.size)
 }

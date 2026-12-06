@@ -47,16 +47,5 @@ class AlertPolicyTest {
     @Test fun respectSilentAllowsWhenRingerOn() = assertTrue(AlertPolicy.shouldPlaySound(1, true, false))
     @Test fun alwaysPlayIgnoresSilent() = assertTrue(AlertPolicy.shouldPlaySound(1, false, true))
 
-    @Test fun heatNoticeAbove42() {
-        assertTrue(AlertPolicy.heatNotice(42.1, notifiedInLastHour = false))
-        assertFalse(AlertPolicy.heatNotice(42.0, notifiedInLastHour = false))
-        assertFalse(AlertPolicy.heatNotice(45.0, notifiedInLastHour = true))
-    }
 
-    @Test fun unplugAt81WhilePlugged() {
-        assertTrue(AlertPolicy.unplugNotice(81, plugged = true, notifiedThisCharge = false))
-        assertFalse(AlertPolicy.unplugNotice(80, plugged = true, notifiedThisCharge = false))
-        assertFalse(AlertPolicy.unplugNotice(95, plugged = false, notifiedThisCharge = false))
-        assertFalse(AlertPolicy.unplugNotice(90, plugged = true, notifiedThisCharge = true))
-    }
 }

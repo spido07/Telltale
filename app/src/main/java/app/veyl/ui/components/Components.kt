@@ -1,5 +1,7 @@
 package app.veyl.ui.components
 
+import app.veyl.ui.L
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -98,9 +100,9 @@ fun Ring(progress: Float, colors: List<Color>, track: Color, size: Dp, stroke: D
 @Composable
 fun SeverityChip(sev: Severity) {
     val (fg, bg, label) = when (sev) {
-        Severity.ALERT -> Triple(Sev.red, Sev.redBg, "Alert")
-        Severity.NOTICE -> Triple(Sev.amber, Sev.amberBg, "Notice")
-        Severity.NORMAL -> Triple(Sev.green, Sev.greenBg, "Normal")
+        Severity.ALERT -> Triple(Sev.red, Sev.redBg, L.s(app.veyl.R.string.sev_alert))
+        Severity.NOTICE -> Triple(Sev.amber, Sev.amberBg, L.s(app.veyl.R.string.sev_notice))
+        Severity.NORMAL -> Triple(Sev.green, Sev.greenBg, L.s(app.veyl.R.string.sev_normal))
     }
     Text(label, color = fg, style = MaterialTheme.typography.labelMedium,
         modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 8.dp, vertical = 3.dp))
@@ -119,9 +121,9 @@ fun relTime(t: Long, now: Long = System.currentTimeMillis()): String {
     val d = (now - t) / 60_000
     val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(t))
     return when {
-        d < 1 -> "$clock · just now"
-        d < 60 -> "$clock · $d min ago"
-        d < 24 * 60 -> "$clock · ${d / 60} h ago"
+        d < 1 -> L.s(app.veyl.R.string.just_now, clock)
+        d < 60 -> L.s(app.veyl.R.string.min_ago, clock, d.toInt())
+        d < 24 * 60 -> L.s(app.veyl.R.string.h_ago, clock, (d / 60).toInt())
         else -> SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(t))
     }
 }
@@ -136,9 +138,7 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
     val dot by finitePulse(e.key, alert && System.currentTimeMillis() - e.time < 3_600_000, times = 4, periodMs = 1200)
     val shape = RoundedCornerShape(22.dp)
     var m = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape)
-    m = if (alert) m.background(Brush.horizontalGradient(listOf(Sev.redBg, MaterialTheme.colorScheme.surfaceContainer)))
-        .border(1.dp, Sev.red.copy(alpha = 0.3f), shape)
-    else m.background(MaterialTheme.colorScheme.surfaceContainer)
+    m = m.background(MaterialTheme.colorScheme.surfaceContainer)
     Row(m.pressClick { open = !open }.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box {
             AppIcon(icon, label)
@@ -151,7 +151,7 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(e.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Icon(Icons.Rounded.ExpandMore, if (open) "Hide details" else "Show details", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Icon(Icons.Rounded.ExpandMore, if (open) L.s(app.veyl.R.string.hide_details) else L.s(app.veyl.R.string.show_details), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn })
             }
             // Camera/mic: how long, screen on or off, how many times today, right under the title.
@@ -159,7 +159,7 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
                 modifier = Modifier.padding(top = 2.dp))
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeverityChip(e.severity)
+                if (alert) SeverityChip(e.severity)
                 Text(relTime(e.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AnimatedVisibility(open,
@@ -168,12 +168,12 @@ fun EventCard(e: Event, icon: ImageBitmap?, label: String, onOpen: (() -> Unit)?
               Column {
                 Spacer(Modifier.height(8.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp)) {
-                    Text(e.details.ifBlank { "No extra details." }, style = MaterialTheme.typography.bodySmall,
+                    Text(e.details.ifBlank { L.s(app.veyl.R.string.no_details) }, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (actions != null) { Spacer(Modifier.height(6.dp)); actions() }
                     if (onOpen != null) {
                         Spacer(Modifier.height(6.dp))
-                        Text("Open app details ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        Text(L.s(app.veyl.R.string.open_app_details), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable { onOpen() })
                     }
                 }

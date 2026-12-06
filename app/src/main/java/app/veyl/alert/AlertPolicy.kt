@@ -1,21 +1,9 @@
 package app.veyl.alert
 
-/** Pure decisions about when Veyl makes noise or posts battery notices. */
+/** Pure decisions about when Veyl makes noise. */
 object AlertPolicy {
-    const val HEAT_LIMIT_C = 42.0
-
     fun shouldPlaySound(alerts: Int, respectSilent: Boolean, ringerSilentOrDnd: Boolean): Boolean =
         alerts > 0 && !(respectSilent && ringerSilentOrDnd)
-
-    fun heatNotice(tempC: Double, notifiedInLastHour: Boolean, limit: Double = HEAT_LIMIT_C): Boolean = tempC > limit && !notifiedInLastHour
-
-    /** Level rising past the upper limit (default 80 %) while plugged: time to unplug. */
-    fun unplugNotice(level: Int, plugged: Boolean, notifiedThisCharge: Boolean, high: Int = 80): Boolean =
-        plugged && level > high && !notifiedThisCharge
-
-    /** Level falling to the lower limit (default 20 %) while unplugged: time to plug in. */
-    fun plugInNotice(level: Int, plugged: Boolean, notifiedThisDischarge: Boolean, low: Int = 20): Boolean =
-        !plugged && level <= low && !notifiedThisDischarge
 }
 
 /**

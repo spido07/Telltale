@@ -57,16 +57,16 @@ object SensorText {
         label: (String) -> String, grantMissing: Boolean,
     ): String = buildList {
         if (reason != null) add("Why this alert: $reason.")
-        if (u.pkg != null) add("App: ${u.pkg}" + listOfNotNull(company, if (system) "system app" else null).joinToString(" · ").let { if (it.isEmpty()) "" else " ($it)" })
+        val maker = listOfNotNull(company, if (system) "system app" else null).joinToString(" · ")
+        if (u.pkg != null && maker.isNotEmpty()) add(maker)
         if (purpose != null) add("Probably $purpose.")
-        if (u.tag != null) add("Feature the app named: ${u.tag}")
         if (u.proxy != null) add("On behalf of ${label(u.proxy)}")
         add(when {
             u.onScreen -> "It was the app on your screen."
             u.screenOn -> "Your screen was on, showing another app."
             else -> "Your screen was off."
         })
-        if (u.pkg == null) add(if (grantMissing) "Turn on Settings › Advanced: full access history and Veyl will name every app, Samsung and Google ones included."
+        if (u.pkg == null) add(if (grantMissing) "Turn on Settings › Advanced: full access history and Telltale will name every app, Samsung and Google ones included."
             else "Android kept no record of which app it was.")
     }.joinToString("\n")
 

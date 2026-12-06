@@ -49,13 +49,13 @@ class SensorUseTest {
         assertEquals("12 s · screen off", SensorText.summary(use(dur = 12_000, screenOn = false), todayCount = 1))
     }
 
-    @Test fun detailsCarryCompanyPurposeTagAndProxy() {
+    @Test fun detailsSayWhoAndWhyWithoutTechnicalNames() {
         val d = SensorText.details(use(tag = "face_detect", proxy = "com.x"), company = "Samsung", system = true,
             purpose = "Smart stay: checks whether you're looking at the screen", reason = null, label = { "X app" }, grantMissing = false)
-        assertTrue(d.contains("com.samsung.android.smartface"))
+        assertFalse(d.contains("com.samsung.android.smartface"))
         assertTrue(d.contains("Samsung · system app"))
         assertTrue(d.contains("Probably Smart stay"))
-        assertTrue(d.contains("face_detect"))
+        assertFalse(d.contains("face_detect"))
         assertTrue(d.contains("On behalf of X app"))
     }
 

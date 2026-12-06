@@ -7,7 +7,7 @@ import org.junit.Test
 
 class GrantsTest {
     @Test fun accessHistoryNeedsOnlyAppOpsStats() {
-        assertTrue(Grants(appOps = true, batteryStats = false).accessHistory)
-        assertFalse(Grants(appOps = false, batteryStats = true).accessHistory)
+        assertTrue(Grants(appOps = true).accessHistory)
+        assertFalse(Grants(appOps = false).accessHistory)
     }
 }

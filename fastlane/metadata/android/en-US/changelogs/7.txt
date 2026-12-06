@@ -1,7 +1,7 @@
-Veyl 2.0
+Telltale 2.0
+- New name: Telltale (was Veyl)
 - Install like any app: no computer or developer mode needed
 - Live camera and microphone alerts that name the app
-- Battery Health measured from the charge counter, accurate within hours
+- Real-time protection always on
+- In English, Hindi, Tamil, Arabic, Spanish and Indonesian
 - Light, dark or same-as-phone theme
-- New logo and cleaner warning-sound settings
-- Runs on Android 11+ phones of any brand

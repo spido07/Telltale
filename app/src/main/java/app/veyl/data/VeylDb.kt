@@ -5,9 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import app.veyl.core.AppSnapshot
-import app.veyl.core.BatterySample
 import app.veyl.core.Event
-import app.veyl.core.PowerSnapshot
 import app.veyl.core.Severity
 import app.veyl.work.EventStore
 import org.json.JSONArray
@@ -66,26 +64,6 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
         if (oldVersion < 4) createSensorUse(db)
     }
 
-    override fun addPowerSnapshot(s: PowerSnapshot) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            for ((pkg, mah) in s.mah) db.insert("power", null, ContentValues().apply { put("time", s.time); put("pkg", pkg); put("mah", mah) })
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-    }
-
-    override fun powerSnapshots(since: Long): List<PowerSnapshot> =
-        readableDatabase.rawQuery("SELECT time,pkg,mah FROM power WHERE time>=? ORDER BY time", arrayOf(since.toString())).use { c ->
-            val byTime = LinkedHashMap<Long, HashMap<String, Double>>()
-            while (c.moveToNext()) byTime.getOrPut(c.getLong(0)) { HashMap() }[c.getString(1)] = c.getDouble(2)
-            byTime.map { (t, m) -> PowerSnapshot(t, m) }
-        }
-
-    override fun prunePower(olderThan: Long) {
-        writableDatabase.delete("power", "time < ?", arrayOf(olderThan.toString()))
-    }
-
     override fun insertIfNew(events: List<Event>): List<Event> {
         val db = writableDatabase
         val stored = ArrayList<Event>()
@@ -124,15 +102,11 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
     fun getFlag(key: String, default: Boolean) = getLong(key)?.let { it != 0L } ?: default
     fun setFlag(key: String, on: Boolean) = putLong(key, if (on) 1 else 0)
 
-    override fun addBatterySample(s: BatterySample) {
-        writableDatabase.insert("battery", null, ContentValues().apply {
-            put("time", s.time); put("level", s.level); put("plugged", if (s.plugged) 1 else 0); put("temp", s.tempC); put("charge", s.chargeUah)
-        })
-    }
-
     override fun prune(olderThan: Long) {
         writableDatabase.delete("events", "time < ?", arrayOf(olderThan.toString()))
-        writableDatabase.delete("battery", "time < ?", arrayOf(olderThan.toString()))
+        // Battery readings saved by 2.0: the tables stay (older databases have them) but nothing is kept in them.
+        writableDatabase.delete("battery", null, null)
+        writableDatabase.delete("power", null, null)
         writableDatabase.delete("sensor_use", "time < ?", arrayOf(olderThan.toString()))
     }
 
@@ -155,13 +129,8 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
                 while (c.moveToNext()) add(Event(c.getLong(0), Severity.valueOf(c.getString(1)), c.getString(2),
                     c.getString(3), c.getString(4), c.getString(5) ?: "", c.getString(6)))
             }
-        }
+        }.let { app.veyl.core.withCurrentName(app.veyl.core.withoutSuperseded(app.veyl.core.withoutRetired(it))) }
     }
-
-    fun batterySamples(since: Long): List<BatterySample> =
-        readableDatabase.rawQuery("SELECT time,level,plugged,temp,charge FROM battery WHERE time>=? ORDER BY time", arrayOf(since.toString())).use { c ->
-            buildList { while (c.moveToNext()) add(BatterySample(c.getLong(0), c.getInt(1), c.getInt(2) == 1, c.getDouble(3), c.getLong(4))) }
-        }
 
     fun clearHistory() {
         writableDatabase.delete("events", null, null)
@@ -193,6 +162,6 @@ class VeylDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "veyl.db"
         @Volatile private var instance: VeylDb? = null
         fun get(ctx: Context): VeylDb = instance ?: synchronized(this) { instance ?: VeylDb(ctx.applicationContext).also { instance = it } }
         const val RESPECT_SILENT = "respect_silent"
-        const val FAST_MODE = "fast_mode"
+        const val SETUP_SEEN = "setup_seen"
     }
 }

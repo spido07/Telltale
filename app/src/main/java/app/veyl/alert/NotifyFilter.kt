@@ -16,13 +16,12 @@ enum class NotifyCategory(val label: String, val description: String) {
     PERMISSION("New permissions", "An app you installed was given camera, microphone, location, SMS or another sensitive permission"),
     NEW_APP("Apps from outside the stores", "An app was installed from outside your phone's app stores"),
     SPECIAL_ACCESS("Powerful access", "Accessibility, device admin, notification access or installing other apps"),
-    HEAT("Battery too hot", "Battery passes your heat limit (42 °C unless you change it on the Battery tab)"),
-    UNPLUG("Charge window", "Unplug at your upper limit and plug in at your lower limit (80% / 20% unless you change them)"),
+    SCREEN("Screen recording & sharing", "An app recorded or shared your screen, your screen was shown on another display, or USB or wireless debugging was turned on"),
 }
 
 /** The user's notification choices. Defaults: important privacy alerts only. */
 data class NotifyPrefs(
-    val enabled: Set<NotifyCategory> = NotifyCategory.entries.toSet() - setOf(NotifyCategory.CLIPBOARD, NotifyCategory.UNPLUG),
+    val enabled: Set<NotifyCategory> = NotifyCategory.entries.toSet() - setOf(NotifyCategory.CLIPBOARD),
     val mutedApps: Set<String> = emptySet(),
     val quietEnabled: Boolean = false,
     val quietStart: Int = 23 * 60, // minutes after midnight
@@ -30,10 +29,6 @@ data class NotifyPrefs(
     /** Expected use, as "pkg:CATEGORY": what the user marked expected, and default-expected entries the user took out. */
     val expectedAdded: Set<String> = emptySet(),
     val expectedRemoved: Set<String> = emptySet(),
-    /** Charge window and heat alarm limits, set on the Battery tab. */
-    val chargeLow: Int = 20,
-    val chargeHigh: Int = 80,
-    val heatLimit: Int = 42,
 )
 
 data class NotifyDecision(val notify: List<Event>, val sound: Boolean, val newlyNotified: Set<String>)
@@ -57,6 +52,10 @@ object NotifyFilter {
             else -> null
         }
         "special_on" -> NotifyCategory.SPECIAL_ACCESS
+        // A built-in recorder or casting app is only logged (Normal); an installed app capturing the screen alerts.
+        "screen" -> if (e.severity == Severity.ALERT) NotifyCategory.SCREEN else null
+        // Debugging lets a computer see and control the screen (screen mirroring tools work this way).
+        "security" -> if (e.key.startsWith("security:usb_on:") || e.key.startsWith("security:wifi_debug_on:")) NotifyCategory.SCREEN else null
         "grant" -> NotifyCategory.PERMISSION
         "install" -> NotifyCategory.NEW_APP
         else -> null
@@ -67,7 +66,7 @@ object NotifyFilter {
      * already notified today for the same app and category. Quiet hours keep the notification but drop the sound.
      */
     /** Kinds that always warn, whatever the user expects. */
-    private val ALWAYS = setOf(NotifyCategory.SPECIAL_ACCESS, NotifyCategory.NEW_APP)
+    private val ALWAYS = setOf(NotifyCategory.SPECIAL_ACCESS, NotifyCategory.NEW_APP, NotifyCategory.SCREEN)
 
     /**
      * [expected]: whether the user expects this app to use this kind of data (Expected use). Camera and mic events are
@@ -80,7 +79,8 @@ object NotifyFilter {
         val out = fresh.filter { e ->
             val cat = categoryOf(e) ?: return@filter false
             // A camera/mic use with several possible apps has no single package; it still alerts.
-            val pkg = e.pkg ?: if (e.kind == "sensor") "?" else return@filter false
+            // Screen and debugging warnings may have no app (a TV, a computer); they still alert.
+            val pkg = e.pkg ?: if (e.kind == "sensor" || cat == NotifyCategory.SCREEN) "?" else return@filter false
             if (cat !in prefs.enabled || pkg in prefs.mutedApps) return@filter false
             if (e.kind != "sensor" && cat !in ALWAYS && expected(pkg, cat)) return@filter false
             // At most one warning per app and kind each hour: a later read the same day warns again.

@@ -10,7 +10,7 @@ class AlertTextTest {
     @Test fun permissionGrantNeverShowsAndroidNames() {
         val b = AlertText.body(ev("grant", "READ_MEDIA_VISUAL_USER_SELECTED, READ_MEDIA_IMAGES", "grant:x:photos:1"))
         assertFalse(b.contains("READ_"))
-        assertEquals("If you didn't allow this, tap to review it in Veyl. You can take the access away in your phone's settings.", b)
+        assertEquals("If you didn't allow this, tap to review it in Telltale. You can take the access away in your phone's settings.", b)
     }
 
     @Test fun backgroundUseSaysYouWerentUsingIt() = assertEquals(

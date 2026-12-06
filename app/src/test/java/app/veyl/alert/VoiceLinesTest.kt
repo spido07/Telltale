@@ -31,8 +31,9 @@ class VoiceLinesTest {
     @Test fun noAlertsNoLine() = assertNull(VoiceLines.keyFor(emptyList()))
 
     @Test fun englishOnly() {
-        assertEquals("voice_en_heat", VoiceLines.resourceName("heat"))
-        assertEquals(10, VoiceLines.KEYS.size)
+        assertEquals("voice_en_mic", VoiceLines.resourceName("mic"))
+        assertEquals(9, VoiceLines.KEYS.size)
+        org.junit.Assert.assertFalse("heat" in VoiceLines.KEYS)
     }
 
     @Test fun spokenAlertsAreOffUntilTheUserTurnsThemOn() = assertFalse(VoiceLines.DEFAULT_ON)

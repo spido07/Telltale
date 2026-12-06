@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SecurityWatchTest {
-    private val safe = SecurityState(screenLock = true, developerOptions = false, usbDebugging = false, thermal = 0, patch = "2026-11-01")
+    private val safe = SecurityState(screenLock = true, developerOptions = false, usbDebugging = false, patch = "2026-11-01")
     private fun diff(old: SecurityState?, new: SecurityState) = SecurityWatch.diff(old, new, 1_000L)
 
     @Test fun firstLookReportsNothing() {
@@ -32,12 +32,8 @@ class SecurityWatchTest {
         assertEquals(Severity.NOTICE, diff(safe, safe.copy(developerOptions = true)).single().severity)
     }
 
-    @Test fun overheatingAlertsOnceWhenItCrossesSevere() {
-        val hot = diff(safe, safe.copy(thermal = 3)).single()
-        assertEquals(Severity.ALERT, hot.severity)
-        assertEquals("heat", hot.kind)
-        assertTrue(diff(safe.copy(thermal = 3), safe.copy(thermal = 4)).isEmpty())
-        assertTrue(diff(safe, safe.copy(thermal = 2)).isEmpty())
+    @Test fun noHeatAlertsAnyMore() {
+        assertTrue(diff(safe, safe).none { it.kind == "heat" })
     }
 
     @Test fun newSecurityUpdateIsLoggedQuietly() {
@@ -51,9 +47,25 @@ class SecurityWatchTest {
     }
 
     @Test fun stateSurvivesTheStoreRoundTrip() {
-        val s = safe.copy(usbDebugging = true, thermal = 2)
+        val s = safe.copy(usbDebugging = true)
         assertEquals(s, SecurityState.decode(s.encode()))
         assertEquals(null, SecurityState.decode(null))
         assertEquals(safe.copy(patch = ""), SecurityState.decode(safe.copy(patch = "").encode()))
     }
+
+    @Test fun aStateSavedWithAHeatLevelStillReads() {
+        // Older versions stored the phone's heat level in bits 3-5; it is ignored now.
+        val old = safe.encode() or (3L shl 3)
+        assertEquals(safe, SecurityState.decode(old))
+    }
+
+    @Test fun wirelessDebuggingTurnedOnIsAnAlert() {
+        val e = diff(safe, safe.copy(adbWifi = true)).single()
+        assertEquals(Severity.ALERT, e.severity)
+        assertEquals("Wireless debugging was turned on", e.title)
+        assertTrue(e.key.startsWith("security:wifi_debug_on:"))
+    }
+
+    @Test fun wirelessDebuggingSurvivesBeingStored() =
+        assertEquals(safe.copy(adbWifi = true, usbDebugging = true), SecurityState.decode(safe.copy(adbWifi = true, usbDebugging = true).encode()))
 }

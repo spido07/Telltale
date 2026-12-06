@@ -78,7 +78,16 @@ private val CATS: List<Triple<String, ImageVector, String>> = listOf(
     Triple("call log", Icons.Rounded.Call, "call log"),
 )
 
-private enum class Sort(val label: String) { ACCESS("Most access"), RECENT("Recently changed"), SIDELOADED("Sideloaded"), ALL("A–Z") }
+private enum class Sort(val labelId: Int) {
+    ACCESS(app.veyl.R.string.sort_access), RECENT(app.veyl.R.string.sort_recent), UNUSED(app.veyl.R.string.sort_unused), SIDELOADED(app.veyl.R.string.sort_sideloaded), ALL(app.veyl.R.string.sort_all);
+    val label get() = L.s(labelId)
+}
+
+/** The shown name of a CATS entry, in the chosen language. */
+private fun catName(name: String) = when (name) {
+    "photos" -> L.s(app.veyl.R.string.kind_photos); "camera" -> L.s(app.veyl.R.string.kind_camera); "mic" -> L.s(app.veyl.R.string.kind_mic); "location" -> L.s(app.veyl.R.string.kind_location)
+    "contacts" -> L.s(app.veyl.R.string.kind_contacts); "SMS" -> L.s(app.veyl.R.string.kind_sms); "call log" -> L.s(app.veyl.R.string.kind_call_log); else -> name
+}
 
 private fun weekAlerts(s: VeylState, pkg: String): Int = weekAlertCounts(s.events)[pkg] ?: 0
 
@@ -95,28 +104,30 @@ private fun weekAlertCounts(events: List<app.veyl.core.Event>): Map<String, Int>
 private fun scoreColor(score: Int) = when { score >= 80 -> Sev.green; score >= 50 -> Sev.amber; else -> Sev.red }
 
 @Composable
-fun AppsScreen(s: VeylState, openApp: (String) -> Unit, openAccess: (app.veyl.core.AccessKind?) -> Unit = {}) {
+fun AppsScreen(s: VeylState, openApp: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(Sort.ACCESS) }
     // User-installed apps, plus any app (system included) holding a sensitive permission.
     val launchable = remember(s.apps) { s.apps.values.filter { a -> a.installer != null || PrivacyScore.sensitiveGranted(a).isNotEmpty() } }
     val lastChange = remember(s.events) { s.events.filter { it.pkg != null }.groupBy { it.pkg!! }.mapValues { (_, v) -> v.maxOf { it.time } } }
     val bgTitles = remember(s.events) { s.events.filter { it.pkg != null && it.severity == Severity.ALERT && (it.kind == "access" || it.kind == "sensor") }.groupBy({ it.pkg!! }, { it.title }) }
-    val list = remember(launchable, query, sort, s.events) { launchable.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }.let { l ->
+    // Apps you installed, holding a sensitive permission, not opened for 30+ days (AppActivity.sleeping), with the days idle.
+    val idle = remember(s.sleeping) { s.sleeping.associate { it.pkg to it.idleDays } }
+    val list = remember(launchable, query, sort, s.events, idle) { launchable.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }.let { l ->
         when (sort) {
             Sort.ACCESS -> l.sortedBy { PrivacyScore.score(it, weekAlerts(s, it.pkg)) }
             Sort.RECENT -> l.filter { it.pkg in lastChange }.sortedByDescending { lastChange[it.pkg] }
+            Sort.UNUSED -> l.filter { it.pkg in idle }.sortedByDescending { idle[it.pkg] }
             Sort.SIDELOADED -> l.filter { it.installer != null && !Rules.isTrustedInstaller(it.installer) }.sortedBy { it.label.lowercase() }
             Sort.ALL -> l.sortedBy { it.label.lowercase() }
         }
     } }
     val seen = remember { SeenKeys() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-        item { Text("Apps", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)) }
+        item { Text(L.s(app.veyl.R.string.apps_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)) }
         item { RunningNowCard(s) }
-        if (s.loaded) item { Box(Modifier.padding(bottom = 12.dp)) { AccessSummaryCard(s, openAccess) } }
         item {
-            TextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search ${s.apps.size} apps") },
+            TextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(L.s(app.veyl.R.string.search_apps, s.apps.size)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = RoundedCornerShape(50),
                 colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
@@ -126,6 +137,10 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit, openAccess: (app.veyl.co
                 items(Sort.entries) { o -> FilterChip(sort == o, { sort = o }, { Text(o.label) }, shape = RoundedCornerShape(50)) }
             }
         }
+        if (sort == Sort.UNUSED) item {
+            Text(L.s(if (list.isEmpty()) app.veyl.R.string.unused_none else app.veyl.R.string.unused_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+        }
         itemsIndexed(list, key = { _, it -> it.pkg }) { i, a ->
             val score = PrivacyScore.score(a, weekAlerts(s, a.pkg))
             val granted = PrivacyScore.sensitiveGranted(a)
@@ -134,6 +149,9 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit, openAccess: (app.veyl.co
                 AppIcon(s.icon(a.pkg), a.label)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(a.label, style = MaterialTheme.typography.titleMedium)
+                    if (sort == Sort.UNUSED) idle[a.pkg]?.let { d ->
+                        Text(L.p(app.veyl.R.plurals.unused_for, d, d), style = MaterialTheme.typography.labelMedium, color = Sev.amber)
+                    }
                     Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         CATS.forEach { (name, icon, word) ->
                             val on = name in granted
@@ -149,7 +167,7 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit, openAccess: (app.veyl.co
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("$score", style = MaterialTheme.typography.titleLarge, color = scoreColor(score))
-                    Text("privacy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(L.s(app.veyl.R.string.privacy), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -166,7 +184,7 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, L.s(app.veyl.R.string.back)) }
                 Text(a.label, style = MaterialTheme.typography.titleLarge)
             }
         }
@@ -175,29 +193,29 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
                 AppIcon(s.icon(pkg), a.label, 64.dp)
                 Spacer(Modifier.height(8.dp))
                 Text(a.label, style = MaterialTheme.typography.headlineMedium)
-                Text("v${a.versionName ?: a.versionCode} · from ${Rules.installerName(a.installer)}", style = MaterialTheme.typography.bodySmall,
+                Text(L.s(app.veyl.R.string.version_from, (a.versionName ?: a.versionCode.toString()), Rules.installerName(a.installer)), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
-                Row { Text("Privacy score", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Text("$score / 100", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = scoreColor(score)) }
+                Row { Text(L.s(app.veyl.R.string.privacy_score), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(L.s(app.veyl.R.string.score_of, score), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = scoreColor(score)) }
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(progress = { score / 100f }, Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                     color = scoreColor(score), trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, drawStopIndicator = {})
                 Spacer(Modifier.height(8.dp))
                 Text(when {
-                    weekAlerts(s, pkg) > 0 -> "Low because it used private data in the background this week."
-                    granted.isEmpty() -> "This app has no sensitive permissions."
-                    else -> "It holds ${granted.size} sensitive permission${if (granted.size == 1) "" else "s"}: ${granted.joinToString()}."
+                    weekAlerts(s, pkg) > 0 -> L.s(app.veyl.R.string.score_low_bg)
+                    granted.isEmpty() -> L.s(app.veyl.R.string.score_none)
+                    else -> L.p(app.veyl.R.plurals.score_holds, granted.size, granted.size, granted.joinToString { catName(it) })
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item { SectionLabel("Access") }
+        item { SectionLabel(L.s(app.veyl.R.string.access)) }
         item {
             val tiles = CATS.filter { it.first in granted }
-            if (tiles.isEmpty()) Text("No sensitive access granted.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (tiles.isEmpty()) Text(L.s(app.veyl.R.string.no_sensitive), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             tiles.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (name, icon, word) ->
@@ -209,8 +227,8 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(icon, null, Modifier.size(18.dp), tint = if (bad) Sev.red else MaterialTheme.colorScheme.primary)
                             Column(Modifier.padding(start = 10.dp)) {
-                                Text(name.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall)
-                                Text(last?.let { (if (bad) "Background · " else "") + relTime(it.time).substringAfter(" · ") } ?: "Allowed · no use seen",
+                                Text(catName(name).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall)
+                                Text(last?.let { relTime(it.time).substringAfter(" · ").let { t -> if (bad) L.s(app.veyl.R.string.background_prefix, t) else t } } ?: L.s(app.veyl.R.string.allowed_no_use),
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -221,13 +239,15 @@ fun AppDetailScreen(s: VeylState, pkg: String, back: () -> Unit) {
         }
         item {
             Button(onClick = {
-                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                // The app's own system page with Permissions highlighted, plus a one-line guide for the next taps.
+                openAppSettings(ctx, pkg)
+                android.widget.Toast.makeText(ctx, L.s(app.veyl.R.string.guide_permissions), android.widget.Toast.LENGTH_LONG).show()
             }, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(50.dp), shape = RoundedCornerShape(50)) {
-                Text("Manage permissions", style = MaterialTheme.typography.titleMedium)
+                Text(L.s(app.veyl.R.string.manage_permissions), style = MaterialTheme.typography.titleMedium)
             }
         }
-        item { SectionLabel("History") }
-        if (history.isEmpty()) item { Text("No changes recorded yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SectionLabel(L.s(app.veyl.R.string.history)) }
+        if (history.isEmpty()) item { Text(L.s(app.veyl.R.string.no_changes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(history, key = { it.key }) { e -> EventCard(e, s.icon(pkg), a.label, null) }
     }
 }

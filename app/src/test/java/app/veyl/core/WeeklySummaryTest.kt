@@ -41,4 +41,47 @@ class WeeklySummaryTest {
         assertTrue(s.apps.isEmpty())
         assertEquals(0, s.total)
     }
+
+    private fun sensor(pkg: String?, s: String, t: Long, background: Boolean, live: Boolean = false) =
+        Event(t, Severity.NOTICE, "sensor", pkg, if (background) "X used the $s in the background" else "X used the $s while you were using it", "",
+            "sensor:$s:${pkg ?: "?"}:${t / 1000}${if (live) ":live" else ""}")
+
+    @Test fun cameraAndMicUseCountsAsPrivateDataUse() {
+        // Without the access-history permission these are the only records; the week must not read "no app touched your data".
+        val s = WeeklySummary.of(listOf(sensor("cam.app", "CAMERA", now - day, background = true), sensor("cam.app", "MIC", now - 2 * day, background = false)), now)
+        assertEquals(2, s.total)
+        assertEquals(listOf("cam.app"), s.apps.map { it.pkg })
+        assertEquals(setOf("CAMERA", "MIC"), s.apps[0].kinds)
+        assertEquals(1, s.apps[0].background)
+    }
+
+    @Test fun aLongUseReportedLiveCountsOnce() {
+        val t = now - day
+        val s = WeeklySummary.of(listOf(sensor("a", "MIC", t, true, live = true), sensor("a", "MIC", t, true)), now)
+        assertEquals(1, s.total)
+        assertEquals(1, s.apps.single().count)
+    }
+
+    @Test fun aUseStillGoingCountsToo() {
+        assertEquals(1, WeeklySummary.of(listOf(sensor("a", "MIC", now - 60_000, true, live = true)), now).total)
+    }
+
+    @Test fun unnamedAppUseCountsButIsNotListed() {
+        val s = WeeklySummary.of(listOf(sensor(null, "CAMERA", now - day, true)), now)
+        assertEquals(1, s.total)
+        assertTrue(s.apps.isEmpty())
+    }
+
+    @Test fun lineIsHonestAboutWhatWasWatched() {
+        val empty = WeeklySummary.of(emptyList(), now)
+        assertEquals(WeekLine.NothingSeen, empty.line(accessHistoryOn = true))
+        assertEquals(WeekLine.NoCameraOrMic, empty.line(accessHistoryOn = false))
+        val one = WeeklySummary.of(listOf(sensor("a", "CAMERA", now - day, true)), now)
+        assertEquals(WeekLine.Uses(total = 1, apps = 1, alerts = 0, installs = 0), one.line(accessHistoryOn = false))
+    }
+
+    @Test fun unnamedUseHasNoAppCount() {
+        val s = WeeklySummary.of(listOf(sensor(null, "MIC", now - day, true)), now)
+        assertEquals(WeekLine.Uses(total = 1, apps = 0, alerts = 0, installs = 0), s.line(accessHistoryOn = false))
+    }
 }

@@ -6,7 +6,7 @@ import app.veyl.core.Event
 object VoiceLines {
     /** Spoken alerts are opt-in: off until the user switches them on in Settings. */
     const val DEFAULT_ON = false
-    val KEYS = listOf("contacts", "photos", "camera", "mic", "sms", "call_log", "new_app", "special", "heat", "general")
+    val KEYS = listOf("contacts", "photos", "camera", "mic", "sms", "call_log", "new_app", "special", "general")
 
     private fun keyOf(c: NotifyCategory?): String = when (c) {
         NotifyCategory.CONTACTS -> "contacts"
@@ -17,7 +17,6 @@ object VoiceLines {
         NotifyCategory.CALL_LOG -> "call_log"
         NotifyCategory.NEW_APP -> "new_app"
         NotifyCategory.SPECIAL_ACCESS -> "special"
-        NotifyCategory.HEAT -> "heat"
         else -> "general"
     }
 

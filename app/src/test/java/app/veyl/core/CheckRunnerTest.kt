@@ -13,35 +13,28 @@ class FakeStore : EventStore {
     val events = LinkedHashMap<String, Event>()
     var snap: Map<String, AppSnapshot>? = null
     val longs = HashMap<String, Long>()
-    val samples = ArrayList<BatterySample>()
-    val power = ArrayList<PowerSnapshot>()
-    override fun addPowerSnapshot(s: PowerSnapshot) { power += s }
-    override fun powerSnapshots(since: Long) = power.filter { it.time >= since }.sortedBy { it.time }
-    override fun prunePower(olderThan: Long) { power.removeIf { it.time < olderThan } }
     override fun insertIfNew(events: List<Event>) = events.filter { this.events.putIfAbsent(it.key, it) == null }
     override fun lastSnapshot() = snap
     override fun saveSnapshot(s: Map<String, AppSnapshot>) { snap = s }
     override fun getLong(key: String) = longs[key]
     override fun putLong(key: String, value: Long) { longs[key] = value }
-    override fun addBatterySample(s: BatterySample) { samples += s }
-    override fun prune(olderThan: Long) {
-        events.values.removeIf { it.time < olderThan }; samples.removeIf { it.time < olderThan }
-    }
+    override fun prune(olderThan: Long) { events.values.removeIf { it.time < olderThan } }
 }
 
-class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: List<AccessRecord>? = emptyList(), var grants: Grants = Grants(appOps = true, batteryStats = true),
-                 val system: Set<String> = emptySet(), power: Map<String, Double>? = null) : Source {
+class FakeSource(var apps: Map<String, AppSnapshot> = emptyMap(), var ops: List<AccessRecord>? = emptyList(), var grants: Grants = Grants(appOps = true),
+                 val system: Set<String> = emptySet()) : Source {
     override fun isSystem(pkg: String) = pkg in system
     override fun snapshot() = apps
     var throwOnOps = false
     override fun accessRecords(): List<AccessRecord>? { if (throwOnOps) throw RuntimeException("process killed"); return ops }
     override fun grants() = grants
-    override fun battery() = BatterySample(0, 80, false, 30.0)
     override fun labelOf(pkg: String) = pkg
-    var power: Map<String, Double>? = power
-    override fun appPower() = power
     var security: SecurityState? = null
     override fun securityState() = security
+    var captures: List<ScreenCapture>? = null
+    override fun screenCaptures() = captures
+    var displays: List<String>? = null
+    override fun externalDisplays() = displays
 }
 
 class CheckRunnerTest {
@@ -56,7 +49,7 @@ class CheckRunnerTest {
 
     @Test fun securityChangeBetweenChecksIsAFreshAlert() {
         val store = FakeStore()
-        val src = FakeSource(grants = Grants(appOps = false, batteryStats = false)).apply { security = SecurityState(true, false, false, 0, "2026-11-01") }
+        val src = FakeSource(grants = Grants(appOps = false)).apply { security = SecurityState(true, false, false, "2026-11-01") }
         assertTrue(runner(store, src).run().newEvents.none { it.kind == "security" })
         src.security = src.security!!.copy(screenLock = false)
         val r = runner(store, src, now + 900_000).run()
@@ -76,7 +69,7 @@ class CheckRunnerTest {
 
     @Test fun missingGrantsSkipsAccessButTracksApps() {
         val store = FakeStore()
-        val src = FakeSource(ops = opsText("a.b" to accessAt(now - 3_600_000)), grants = Grants(appOps = false, batteryStats = false))
+        val src = FakeSource(ops = opsText("a.b" to accessAt(now - 3_600_000)), grants = Grants(appOps = false))
         runner(store, src).run()
         src.apps = mapOf("x" to AppSnapshot("x", "X", "1", 1, "com.android.vending", emptySet(), emptySet()))
         val r = runner(store, src, now + 900_000).run()
@@ -187,49 +180,30 @@ class CheckRunnerTest {
         runner(store, FakeSource()).run()
         assertTrue("old" !in store.events)
     }
-    // ---- per-app battery readings and the unusual-use baseline
-
-    @Test fun storesPerAppBatteryReadingsAtMostEveryTenMinutes() {
-        val store = FakeStore(); val src = FakeSource(power = mapOf("a" to 1.0))
-        runner(store, src, now).run()
-        runner(store, src, now + 2 * 60_000).run()
-        runner(store, src, now + 11 * 60_000).run()
-        assertEquals(listOf(now, now + 11 * 60_000), store.power.map { it.time })
+    @Test fun aDisplayAppearingBetweenChecksIsAFreshAlert() {
+        val store = FakeStore(); val src = FakeSource().apply { displays = emptyList() }
+        runner(store, src).run()
+        src.displays = listOf("Living room TV")
+        val r = runner(store, src, now + 60_000).run()
+        assertEquals(listOf("screen"), r.freshAlerts.map { it.kind })
+        assertTrue(runner(store, src, now + 120_000).run().freshAlerts.isEmpty())   // still connected: once only
     }
 
-    @Test fun keepsOnlyTheFortyBiggestAppsPerReading() {
-        val store = FakeStore()
-        runner(store, FakeSource(power = (1..60).associate { "p$it" to it.toDouble() })).run()
-        assertEquals(40, store.power.single().mah.size)
-        assertTrue("p60" in store.power.single().mah && "p1" !in store.power.single().mah)
+    @Test fun anInstalledAppCapturingTheScreenIsAFreshAlert() {
+        val store = FakeStore(); val src = FakeSource()
+        runner(store, src).run()
+        src.captures = listOf(ScreenCapture("rec", now + 30_000))
+        val r = runner(store, src, now + 60_000).run()
+        assertEquals(listOf("rec"), r.freshAlerts.filter { it.kind == "screen" }.map { it.pkg })
     }
 
-    @Test fun noBatteryReadingsWithoutTheBatteryStatsGrant() {
-        val store = FakeStore()
-        runner(store, FakeSource(power = mapOf("a" to 1.0), grants = Grants(appOps = true, batteryStats = false))).run()
-        assertTrue(store.power.isEmpty())
+    @Test fun screenCapturesNeedTheAccessHistoryPermission() {
+        val store = FakeStore(); val src = FakeSource(grants = Grants(appOps = false))
+        runner(store, src).run()
+        src.captures = listOf(ScreenCapture("rec", now + 30_000))
+        assertTrue(runner(store, src, now + 60_000).run().newEvents.none { it.kind == "screen" })
     }
 
-    @Test fun batteryReadingsAreKeptFifteenDays() {
-        val store = FakeStore(); store.power += PowerSnapshot(now - 16 * day, mapOf("a" to 1.0))
-        runner(store, FakeSource(power = mapOf("a" to 2.0))).run()
-        assertEquals(listOf(now), store.power.map { it.time })
-    }
-
-    @Test fun unusualBatteryUseBecomesAQuietNotice() {
-        val hour = 3_600_000L
-        val start = now - 7 * day
-        fun total(t: Long) = 4.0 * (minOf(t, now - hour) - start) / hour + 60.0 * maxOf(0L, t - (now - hour)) / hour
-        val store = FakeStore()
-        var t = start
-        while (t <= now - 15 * 60_000) { store.power += PowerSnapshot(t, mapOf("x" to total(t))); t += 15 * 60_000 }
-        val r = runner(store, FakeSource(power = mapOf("x" to total(now)))).run()
-        val e = store.events.values.single { it.kind == "unusual_use" }
-        assertEquals("x", e.pkg)
-        assertEquals(Severity.NOTICE, e.severity)
-        assertTrue(e.details, e.details.contains("60 mAh"))
-        assertTrue(r.freshAlerts.none { it.kind == "unusual_use" })
-    }
 }
 
 class CheckRunnerEmptyTest {
@@ -239,4 +213,5 @@ class CheckRunnerEmptyTest {
         CheckRunner(store, FakeSource(ops = emptyList()), { 1_796_200_000_000L }).run()
         assertEquals(1, store.events.values.count { it.kind == "read_error" })
     }
+
 }

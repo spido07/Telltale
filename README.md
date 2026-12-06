@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Veyl: Privacy Guard for Android" width="100%">
+  <img src="docs/banner.png" alt="Telltale: Privacy Monitor for Android" width="100%">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center"><b>See which apps use your camera, microphone and private data, the moment it happens.</b><br>
-No account, no ads, no trackers. Veyl has no Internet permission, so nothing can leave your phone.</p>
+No account, no ads, no trackers. Telltale has no Internet permission, so nothing can leave your phone.</p>
 
 ---
 
@@ -18,16 +18,14 @@ No account, no ads, no trackers. Veyl has no Internet permission, so nothing can
 
 - 🎥 **Live camera & mic alerts**: know instantly when an app turns on the camera or microphone, and whether you were using it.
 - 🕒 **Privacy timeline**: new apps, permission changes and powerful access (accessibility, device admin and more), in plain words.
-- 📱 **App privacy view**: every app ranked by what it can reach, plus apps you haven't opened in a month.
-- 🔋 **Battery Health**: your battery's real capacity, charge cycles, temperature and per-app battery use.
-- 🔗 **Link Guard**: checks links for scams and look-alike sites, fully offline.
+- 📱 **App privacy view**: every app ranked by what it can reach, plus apps you haven't opened in a month that still hold access.
+- 🌐 **Your language**: English, Hindi, Tamil, Arabic, Spanish and Indonesian.
 - 🎨 **Your style**: light, dark or same as your phone.
 
 ## 📥 Install
 
-1. Download **[Veyl-2.0.apk](https://github.com/spido07/Veyl/releases/latest)** on your phone and open it.
-2. In Veyl, open **Settings › Setup** and turn on the three switches: *Notifications*, *Usage access* and *Battery unrestricted*.
-3. Turn on **Real-time protection**. That's it.
+1. Download **[Telltale-2.0.apk](https://github.com/spido07/Veyl/releases/latest)** on your phone and open it.
+2. In Telltale, open **Settings › Setup** and turn on the switches: *Notifications*, *Usage access*, *Do Not Disturb access* and *Run in background*. That's it: real-time protection is always on.
 
 > F-Droid listing is planned once the project is three months old.
 
@@ -36,10 +34,10 @@ No account, no ads, no trackers. Veyl has no Internet permission, so nothing can
 
 <br>
 
-Android keeps the history of contacts, SMS, location and photo reads to itself. Two extra permissions let Veyl show it, plus per-app battery use. With [platform-tools](https://developer.android.com/tools/releases/platform-tools) and USB debugging on:
+Android keeps the history of contacts, SMS, location and photo reads to itself. One extra permission lets Telltale show it. With [platform-tools](https://developer.android.com/tools/releases/platform-tools) and USB debugging on:
 
 ```sh
-adb shell "pm grant app.veyl android.permission.GET_APP_OPS_STATS; pm grant app.veyl android.permission.BATTERY_STATS"
+adb shell pm grant app.veyl android.permission.GET_APP_OPS_STATS
 ```
 
 You can turn USB debugging off again right after. The same command is in **Settings › Advanced**, tap to copy.
@@ -48,7 +46,7 @@ You can turn USB debugging off again right after. The same command is in **Setti
 
 ## 🔒 Private by design
 
-- **No Internet permission.** Veyl can't send anything anywhere.
+- **No Internet permission.** Telltale can't send anything anywhere.
 - No analytics, ads or third-party SDKs: only Google's AndroidX and Jetpack Compose.
 - History stays on the phone for 90 days. App backup is off.
 - Lock-screen alerts say only "Privacy alert" until you unlock.

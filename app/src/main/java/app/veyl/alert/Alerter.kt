@@ -14,7 +14,6 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.app.Notification
 import app.veyl.R
-import app.veyl.core.BatterySample
 import app.veyl.core.Severity
 import app.veyl.core.Event
 import app.veyl.data.VeylDb
@@ -30,11 +29,7 @@ class Alerter(private val ctx: Context) {
     init { ensureChannels(ctx) }
 
     /** Posts notifications and plays the sound for one check. Blocks until the sound has finished. */
-    fun onCheck(result: CheckResult, battery: BatterySample) {
-        notifyAlerts(result.freshAlerts)
-        val now = java.time.LocalTime.now()
-        batteryNotices(battery, NotifySettings(ctx).load(), now.hour * 60 + now.minute)
-    }
+    fun onCheck(result: CheckResult) = notifyAlerts(result.freshAlerts)
 
     /** Posts one notification for the alerts worth telling the user about, with the warning sound. */
     fun notifyAlerts(fresh: List<Event>) {
@@ -50,12 +45,12 @@ class Alerter(private val ctx: Context) {
         val alerts = decision.notify
         if (alerts.isNotEmpty()) {
             val id = 1000 + ((System.currentTimeMillis() / 1000) % 100_000).toInt()
-            val title = if (alerts.size == 1) alerts[0].title else "${alerts.size} privacy alerts"
+            val title = if (alerts.size == 1) alerts[0].title else ctx.resources.getQuantityString(app.veyl.R.plurals.n_privacy_alerts, alerts.size, alerts.size)
             val style = Notification.InboxStyle().also { s -> alerts.take(6).forEach { s.addLine(it.title) } }
             // The lock screen shows only a generic line; details appear after unlocking.
             val public = Notification.Builder(ctx, CH_ALERTS).setSmallIcon(R.drawable.ic_stat_veyl)
-                .setContentTitle(if (alerts.size == 1) "Privacy alert" else "${alerts.size} privacy alerts")
-                .setContentText("Unlock to see which app").build()
+                .setContentTitle(if (alerts.size == 1) ctx.getString(app.veyl.R.string.n_privacy_alert) else ctx.resources.getQuantityString(app.veyl.R.plurals.n_privacy_alerts, alerts.size, alerts.size))
+                .setContentText(ctx.getString(app.veyl.R.string.n_unlock)).build()
             val builder = Notification.Builder(ctx, CH_ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_veyl).setContentTitle(title)
                 .setContentText(if (alerts.size == 1) app.veyl.core.AlertText.body(alerts[0]) else alerts.first().title)
@@ -65,45 +60,17 @@ class Alerter(private val ctx: Context) {
             // One tap marks this app's use of this kind of data as expected: still recorded, only unusual use notifies.
             alerts.singleOrNull()?.let { a ->
                 val cat = NotifyFilter.categoryOf(a)
-                if (a.pkg != null && cat != null && cat !in setOf(NotifyCategory.SPECIAL_ACCESS, NotifyCategory.NEW_APP)) {
+                if (a.pkg != null && cat != null && cat !in setOf(NotifyCategory.SPECIAL_ACCESS, NotifyCategory.NEW_APP, NotifyCategory.SCREEN)) {
                     val key = app.veyl.core.ExpectedUse.key(a.pkg, cat.name)
                     val mute = Intent(ctx, MuteReceiver::class.java).putExtra(MuteReceiver.EXTRA_PKG, key).putExtra(MuteReceiver.EXTRA_ID, id)
                     val pi = PendingIntent.getBroadcast(ctx, id, mute, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                    builder.addAction(Notification.Action.Builder(null, "I expected this", pi).build())
+                    builder.addAction(Notification.Action.Builder(null, ctx.getString(app.veyl.R.string.i_expected), pi).build())
                 }
             }
             nm.notify(id, builder.build())
             if (decision.sound) SoundGate(play = { playWarning(selectedSound()); speak(VoiceLines.keyFor(alerts)) }, buzz = { vibrate() })
                 .onCheck(alerts.size, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())
         }
-    }
-
-    private fun batteryNotices(b: BatterySample, prefs: NotifyPrefs, minute: Int) {
-        val now = System.currentTimeMillis()
-        val heatAt = db.getLong("heat_notified_at") ?: 0
-        if (NotifyCategory.HEAT in prefs.enabled && AlertPolicy.heatNotice(b.tempC, now - heatAt < 3_600_000, prefs.heatLimit.toDouble())) {
-            notice(2, "Battery is hot: %.1f °C".format(b.tempC), "Unplug the charger and close heavy apps until it cools down.")
-            db.putLong("heat_notified_at", now)
-            // Spoken heat warning only; the tone stays reserved for privacy alerts.
-            if (!NotifyFilter.inQuietHours(prefs, minute) &&
-                AlertPolicy.shouldPlaySound(1, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())) speak("heat")
-        }
-        if (!b.plugged) db.putLong("unplug_notified", 0)
-        if (NotifyCategory.UNPLUG in prefs.enabled && AlertPolicy.unplugNotice(b.level, b.plugged, db.getLong("unplug_notified") == 1L, prefs.chargeHigh)) {
-            notice(3, "Battery at ${b.level}% — unplug now", "Stopping at ${prefs.chargeHigh}% slows battery wear. Turn on Battery protection to do this automatically.")
-            db.putLong("unplug_notified", 1)
-        }
-        if (b.plugged) db.putLong("plugin_notified", 0)
-        if (NotifyCategory.UNPLUG in prefs.enabled && AlertPolicy.plugInNotice(b.level, b.plugged, db.getLong("plugin_notified") == 1L, prefs.chargeLow)) {
-            notice(4, "Battery at ${b.level}% — plug in soon", "Keeping the battery above ${prefs.chargeLow}% avoids deep discharges, which wear it faster.")
-            db.putLong("plugin_notified", 1)
-        }
-    }
-
-    private fun notice(id: Int, title: String, text: String) {
-        nm.notify(id, Notification.Builder(ctx, CH_NOTICES).setSmallIcon(R.drawable.ic_stat_veyl)
-            .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(openApp()).setAutoCancel(true).build())
     }
 
     /**
@@ -199,7 +166,6 @@ class Alerter(private val ctx: Context) {
         private fun stopPreviewLocked() { previewPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; previewPlayer = null }
 
         const val CH_ALERTS = "privacy_alerts"
-        const val CH_NOTICES = "notices"
         const val CH_WATCHING = "watching"
         const val SOUND_KEY = "warning_sound"
         const val VOICE_ON = "voice_on"
@@ -207,22 +173,17 @@ class Alerter(private val ctx: Context) {
         fun ensureChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.deleteNotificationChannel("alerts") // v1 channel showed full text on the lock screen
-            nm.createNotificationChannel(NotificationChannel(CH_ALERTS, "Privacy alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Apps using private data in the background, or gaining powerful access"
+            nm.createNotificationChannel(NotificationChannel(CH_ALERTS, ctx.getString(app.veyl.R.string.ch_alerts), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = ctx.getString(app.veyl.R.string.ch_alerts_d)
                 setSound(null, null) // Veyl plays its own warning on the alarm stream
                 enableVibration(false)
                 setBypassDnd(true)
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             })
-            nm.createNotificationChannel(NotificationChannel(CH_NOTICES, "Battery notices", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                setSound(null, null)
-            })
-            nm.createNotificationChannel(NotificationChannel(CH_WATCHING, "Real-time protection", NotificationManager.IMPORTANCE_MIN))
-            nm.createNotificationChannel(NotificationChannel(CH_LINKS, "Link warnings", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "A link you checked looks like a scam, spoof or IP logger"
-                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-            })
+            nm.createNotificationChannel(NotificationChannel(CH_WATCHING, ctx.getString(app.veyl.R.string.ch_watching), NotificationManager.IMPORTANCE_MIN))
+            // Battery notices and Link Guard were removed after 2.0; take their old channels out of the phone's settings.
+            nm.deleteNotificationChannel("notices")
+            nm.deleteNotificationChannel("link_warnings")
         }
-        const val CH_LINKS = "link_warnings"
     }
 }

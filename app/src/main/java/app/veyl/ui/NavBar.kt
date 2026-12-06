@@ -26,11 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ElectricBolt
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Widgets
@@ -57,13 +55,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private data class Tab(val label: String, val on: ImageVector, val off: ImageVector)
+private data class Tab(val labelId: Int, val on: ImageVector, val off: ImageVector) { val label get() = L.s(labelId) }
 
 private val TABS = listOf(
-    Tab("Timeline", Icons.Rounded.Timeline, Icons.Outlined.Timeline),
-    Tab("Apps", Icons.Rounded.Widgets, Icons.Outlined.Widgets),
-    Tab("Battery", Icons.Rounded.ElectricBolt, Icons.Outlined.ElectricBolt),
-    Tab("Settings", Icons.Rounded.Tune, Icons.Outlined.Tune),
+    Tab(app.veyl.R.string.tab_timeline, Icons.Rounded.Timeline, Icons.Outlined.Timeline),
+    Tab(app.veyl.R.string.tab_apps, Icons.Rounded.Widgets, Icons.Outlined.Widgets),
+    Tab(app.veyl.R.string.tab_settings, Icons.Rounded.Tune, Icons.Outlined.Tune),
 )
 
 /**

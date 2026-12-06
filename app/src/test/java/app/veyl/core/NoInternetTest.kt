@@ -15,3 +15,10 @@ class NoInternetTest {
         assertFalse("ACCESS_NETWORK_STATE found", text.contains("android.permission.ACCESS_NETWORK_STATE"))
     }
 }
+
+class AppNameTest {
+    @org.junit.Test fun launcherNameIsTelltale() {
+        val m = java.io.File("src/main/AndroidManifest.xml").takeIf { it.isFile } ?: java.io.File("app/src/main/AndroidManifest.xml")
+        org.junit.Assert.assertTrue(m.readText().contains("android:label=\"Telltale\""))
+    }
+}

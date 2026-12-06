@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Telltale: Privacy Monitor for Android" width="100%">
+  <img src="docs/telltale-banner.png" alt="Telltale: Privacy Monitor for Android" width="100%">
 </p>
 
 <p align="center">

@@ -178,8 +178,6 @@
     <string name="sound_hint">Berbunyi dengan volume alarm. Ketuk suara untuk memilihnya.</string>
     <string name="play_sound">Putar %1$s</string>
     <string name="stop_sound">Hentikan %1$s</string>
-    <string name="spoken">Peringatan suara</string>
-    <string name="spoken_sub">Nonaktif secara default. Jika aktif, kalimat pendek berbahasa Inggris diputar setelah nada, mis. \"An app read your contacts in the background\". Mengikuti jam tenang dan mode senyap seperti nadanya.</string>
     <string name="theme_phone">Ponsel</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
@@ -271,4 +269,5 @@
     <string name="week_top_kind">Paling sering: %1$s</string>
     <string name="cat_screen">Perekaman &amp; berbagi layar</string>
     <string name="cat_screen_d">Sebuah aplikasi merekam atau membagikan layar Anda, layar ditampilkan di layar lain, atau debugging USB atau nirkabel diaktifkan</string>
+    <string name="buy_coffee">Traktir saya kopi</string>
 </resources>

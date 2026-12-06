@@ -4,14 +4,14 @@ Categories:
   - System
 License: GPL-3.0-or-later
 AuthorName: spido07
-SourceCode: https://github.com/spido07/Veyl
-IssueTracker: https://github.com/spido07/Veyl/issues
-Changelog: https://github.com/spido07/Veyl/releases
+SourceCode: https://github.com/spido07/Telltale
+IssueTracker: https://github.com/spido07/Telltale/issues
+Changelog: https://github.com/spido07/Telltale/releases
 
 AutoName: Telltale
 
 RepoType: git
-Repo: https://github.com/spido07/Veyl.git
+Repo: https://github.com/spido07/Telltale.git
 
 Builds:
   - versionName: '2.0'

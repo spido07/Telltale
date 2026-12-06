@@ -188,8 +188,6 @@
     <string name="sound_hint">அலாரம் ஒலியளவில் ஒலிக்கும். தேர்ந்தெடுக்க ஒரு ஒலியைத் தட்டவும்.</string>
     <string name="play_sound">%1$s இயக்கு</string>
     <string name="stop_sound">%1$s நிறுத்து</string>
-    <string name="spoken">பேசும் எச்சரிக்கைகள்</string>
-    <string name="spoken_sub">இயல்பாக அணைந்துள்ளது. இயக்கினால், ஒலிக்குப் பின் ஒரு சிறிய ஆங்கில வரி கேட்கும், எ.கா. \"An app read your contacts in the background\". ஒலியைப் போலவே அமைதி நேரத்தையும் சைலண்ட் பயன்முறையையும் பின்பற்றும்.</string>
     <string name="theme_phone">ஃபோன்</string>
     <string name="theme_light">வெளிர்</string>
     <string name="theme_dark">இருள்</string>
@@ -283,4 +281,5 @@
     <string name="week_top_kind">அதிகம் பயன்பட்டது: %1$s</string>
     <string name="cat_screen">திரைப் பதிவு &amp; பகிர்வு</string>
     <string name="cat_screen_d">ஒரு ஆப் உங்கள் திரையைப் பதிவு செய்தது அல்லது பகிர்ந்தது, திரை வேறொரு டிஸ்ப்ளேயில் காட்டப்பட்டது, அல்லது USB அல்லது வயர்லெஸ் டீபக்கிங் இயக்கப்பட்டது</string>
+    <string name="buy_coffee">எனக்கு ஒரு காபி வாங்கித் தாருங்கள்</string>
 </resources>

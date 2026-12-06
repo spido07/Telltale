@@ -188,8 +188,6 @@
     <string name="sound_hint">आपके अलार्म वॉल्यूम पर बजती है। चुनने के लिए किसी ध्वनि पर टैप करें।</string>
     <string name="play_sound">%1$s चलाएँ</string>
     <string name="stop_sound">%1$s रोकें</string>
-    <string name="spoken">बोले जाने वाले अलर्ट</string>
-    <string name="spoken_sub">डिफ़ॉल्ट रूप से बंद। चालू होने पर ध्वनि के बाद एक छोटी अंग्रेज़ी पंक्ति बोली जाती है, जैसे \"An app read your contacts in the background\"। ध्वनि की तरह शांत समय और साइलेंट मोड का पालन करती है।</string>
     <string name="theme_phone">फ़ोन</string>
     <string name="theme_light">लाइट</string>
     <string name="theme_dark">डार्क</string>
@@ -283,4 +281,5 @@
     <string name="week_top_kind">सबसे ज़्यादा: %1$s</string>
     <string name="cat_screen">स्क्रीन रिकॉर्डिंग और शेयरिंग</string>
     <string name="cat_screen_d">किसी ऐप ने आपकी स्क्रीन रिकॉर्ड या शेयर की, स्क्रीन किसी दूसरे डिस्प्ले पर दिखाई गई, या USB या वायरलेस डीबगिंग चालू की गई</string>
+    <string name="buy_coffee">मुझे एक कॉफ़ी पिलाएँ</string>
 </resources>

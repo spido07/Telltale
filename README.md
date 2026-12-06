@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/spido07/Veyl/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/spido07/Veyl?label=Download&style=for-the-badge&color=8B9CFF&labelColor=14163A"></a>
+  <a href="https://github.com/spido07/Telltale/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/spido07/Telltale?label=Download&style=for-the-badge&color=8B9CFF&labelColor=14163A"></a>
   <img alt="Android 11+" src="https://img.shields.io/badge/Android-11%2B-C3A6FF?style=for-the-badge&labelColor=14163A">
   <img alt="No Internet permission" src="https://img.shields.io/badge/Internet-none-4FD69C?style=for-the-badge&labelColor=14163A">
   <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-5CD6FF?style=for-the-badge&labelColor=14163A"></a>
@@ -26,7 +26,7 @@ No account, no ads, no trackers. Telltale has no Internet permission, so nothing
 
 ## 📥 Install
 
-1. Download **[Telltale-2.0.apk](https://github.com/spido07/Veyl/releases/latest)** on your phone and open it.
+1. Download **[Telltale-2.0.apk](https://github.com/spido07/Telltale/releases/latest)** on your phone and open it.
 2. In Telltale, open **Settings › Setup** and turn on the switches: *Notifications*, *Usage access*, *Do Not Disturb access* and *Run in background*. That's it: real-time protection is always on.
 
 > F-Droid listing is planned once the project is three months old.

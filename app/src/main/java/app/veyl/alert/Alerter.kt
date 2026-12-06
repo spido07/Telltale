@@ -68,39 +68,22 @@ class Alerter(private val ctx: Context) {
                 }
             }
             nm.notify(id, builder.build())
-            if (decision.sound) SoundGate(play = { playWarning(selectedSound()); speak(VoiceLines.keyFor(alerts)) }, buzz = { vibrate() })
+            if (decision.sound) SoundGate(play = { playWarning(selectedSound()) }, buzz = { vibrate() })
                 .onCheck(alerts.size, db.getFlag(VeylDb.RESPECT_SILENT, false), ringerSilentOrDnd())
         }
     }
 
     /**
      * Preview from Settings. A new preview stops the one still playing, so tapping through the sounds never stacks
-     * several alarms on top of each other. Choosing a sound plays only the tone; "Test sound" adds voice and vibration.
+     * several alarms on top of each other. Choosing a sound plays only the tone; "Test sound" adds vibration.
      */
-    fun testSound(sound: WarningSound = selectedSound(), withVoice: Boolean = true) {
+    fun testSound(sound: WarningSound = selectedSound(), withBuzz: Boolean = true) {
         val gen = synchronized(previewLock) { stopPreviewLocked(); ++previewGen }
         Thread {
             playRaw(rawOf(sound), 4, previewGen = gen)
             if (gen != previewGen) return@Thread
-            if (withVoice) { if (voiceOn()) playRaw(voiceRes("general"), 12, previewGen = gen); vibrate() }
+            if (withBuzz) vibrate()
         }.start()
-    }
-
-    /** Sample of the spoken line, played when the user switches spoken alerts on; also stops any other preview. */
-    fun previewVoice() {
-        val gen = synchronized(previewLock) { stopPreviewLocked(); ++previewGen }
-        Thread { playRaw(voiceRes("general"), 12, previewGen = gen) }.start()
-    }
-
-    private fun voiceRes(key: String) = ctx.resources.getIdentifier(VoiceLines.resourceName(key), "raw", ctx.packageName)
-
-    fun voiceOn() = db.getFlag(VOICE_ON, VoiceLines.DEFAULT_ON)
-
-    /** Plays the spoken line for [key] after the tone, if spoken alerts are on. Blocks until it ends. */
-    fun speak(key: String?, force: Boolean = false) {
-        if (key == null || !(force || voiceOn())) return
-        val id = ctx.resources.getIdentifier(VoiceLines.resourceName(key), "raw", ctx.packageName)
-        if (id != 0) playRaw(id, 12)
     }
 
     fun selectedSound(): WarningSound = WarningSound.entries.getOrElse((db.getLong(SOUND_KEY) ?: 0).toInt()) { WarningSound.PULSE }
@@ -168,7 +151,6 @@ class Alerter(private val ctx: Context) {
         const val CH_ALERTS = "privacy_alerts"
         const val CH_WATCHING = "watching"
         const val SOUND_KEY = "warning_sound"
-        const val VOICE_ON = "voice_on"
 
         fun ensureChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)

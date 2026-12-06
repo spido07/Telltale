@@ -188,8 +188,6 @@
     <string name="sound_hint">Suena al volumen de la alarma. Toca un sonido para elegirlo.</string>
     <string name="play_sound">Reproducir %1$s</string>
     <string name="stop_sound">Detener %1$s</string>
-    <string name="spoken">Alertas habladas</string>
-    <string name="spoken_sub">Desactivado por defecto. Si se activa, tras el tono suena una breve frase en inglés, p. ej. \"An app read your contacts in the background\". Respeta las horas de silencio y el modo silencio igual que el tono.</string>
     <string name="theme_phone">Teléfono</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
@@ -283,4 +281,5 @@
     <string name="week_top_kind">Lo más usado: %1$s</string>
     <string name="cat_screen">Grabación y uso compartido de pantalla</string>
     <string name="cat_screen_d">Una app grabó o compartió tu pantalla, tu pantalla se mostró en otra pantalla, o se activó la depuración USB o inalámbrica</string>
+    <string name="buy_coffee">Invítame a un café</string>
 </resources>

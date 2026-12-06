@@ -78,7 +78,8 @@ import androidx.compose.runtime.mutableStateOf
 
 /** One adb call; works the same in Windows PowerShell, cmd and macOS/Linux shells. */
 private const val DEVELOPER = "spido07"
-private const val REPO_URL = "https://github.com/spido07/Veyl"
+private const val REPO_URL = "https://github.com/spido07/Telltale"
+private const val COFFEE_URL = "https://buymeacoffee.com/salihpk013p"
 
 private const val ADB_GRANT = "adb shell pm grant app.veyl android.permission.GET_APP_OPS_STATS"
 
@@ -137,7 +138,6 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                             shape = RoundedCornerShape(50))
                     }
                 }
-                Toggle(L.s(app.veyl.R.string.spoken), L.s(app.veyl.R.string.spoken_sub), s.voiceOn, s::setVoice)
             }
         }
         item { SectionLabel(L.s(app.veyl.R.string.sec_appearance)) }
@@ -189,6 +189,14 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                     Column(Modifier.weight(1f)) {
                         Text(L.s(app.veyl.R.string.source_code), style = MaterialTheme.typography.titleSmall)
                         Text(REPO_URL.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth().clickable { open(Intent(Intent.ACTION_VIEW, Uri.parse(COFFEE_URL))) }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(L.s(app.veyl.R.string.buy_coffee), style = MaterialTheme.typography.titleSmall)
+                        Text(COFFEE_URL.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                     Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

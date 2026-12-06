@@ -228,8 +228,6 @@
     <string name="sound_hint">يعمل بمستوى صوت المنبّه. انقر على صوت لاختياره.</string>
     <string name="play_sound">تشغيل %1$s</string>
     <string name="stop_sound">إيقاف %1$s</string>
-    <string name="spoken">تنبيهات منطوقة</string>
-    <string name="spoken_sub">متوقفة افتراضيًا. عند تفعيلها تتبع النغمةَ جملةٌ قصيرة بالإنجليزية، مثل \"An app read your contacts in the background\". تتبع ساعات الهدوء والوضع الصامت مثل النغمة.</string>
     <string name="theme_phone">الهاتف</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">داكن</string>
@@ -331,4 +329,5 @@
     <string name="week_top_kind">الأكثر استخدامًا: %1$s</string>
     <string name="cat_screen">تسجيل الشاشة ومشاركتها</string>
     <string name="cat_screen_d">سجّل تطبيق شاشتك أو شاركها، أو عُرضت شاشتك على شاشة أخرى، أو تم تفعيل تصحيح USB أو التصحيح اللاسلكي</string>
+    <string name="buy_coffee">اشترِ لي قهوة</string>
 </resources>

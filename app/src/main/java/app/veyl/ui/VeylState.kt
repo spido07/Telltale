@@ -54,7 +54,6 @@ class VeylState(private val ctx: Context) {
     val setupStatus get() = app.veyl.core.SetupStatus(notificationsOn, usageAccess, neverSleeping, dndAccess)
 
     var sound by mutableStateOf(app.veyl.alert.WarningSound.PULSE)
-    var voiceOn by mutableStateOf(app.veyl.alert.VoiceLines.DEFAULT_ON)
     var notifyPrefs by mutableStateOf(app.veyl.alert.NotifyPrefs())
     var lastCheck by mutableStateOf<Long?>(null)
     private val notify = app.veyl.alert.NotifySettings(ctx)
@@ -102,7 +101,6 @@ class VeylState(private val ctx: Context) {
             val seenSetup = db.getFlag(VeylDb.SETUP_SEEN, false)
             val silent = db.getFlag(VeylDb.RESPECT_SILENT, false)
             val snd = alerter.selectedSound()
-            val vOn = alerter.voiceOn()
             val np = notify.load()
             val lc = db.getLong(app.veyl.work.CheckRunner.LAST_CHECK)
             val ua = collector.usageAccess()
@@ -120,7 +118,7 @@ class VeylState(private val ctx: Context) {
                 usageAccess = ua; running = run; sleeping = slp; systemApps = td; sensorUses = su; access = am; lastUsed = lu; notifyPrefs = np; lastCheck = lc; 
                 events = ev; apps = snap
                 grants = g; notificationsOn = notif; dndAccess = dnd
-                neverSleeping = sleep; setupSeen = setupSeen || seenSetup; respectSilent = silent; sound = snd; voiceOn = vOn; checking = false; loaded = true; setupKnown = true
+                neverSleeping = sleep; setupSeen = setupSeen || seenSetup; respectSilent = silent; sound = snd; checking = false; loaded = true; setupKnown = true
             }
         }
     }
@@ -177,7 +175,7 @@ class VeylState(private val ctx: Context) {
     fun previewSound(w: app.veyl.alert.WarningSound) {
         main.removeCallbacks(previewDone)
         if (playingSound == w) { Alerter.stopPreview(); playingSound = null; return }
-        Alerter(ctx).testSound(w, withVoice = false)
+        Alerter(ctx).testSound(w, withBuzz = false)
         playingSound = w
         main.postDelayed(previewDone, 3_000)
     }
@@ -185,11 +183,6 @@ class VeylState(private val ctx: Context) {
         sound = s
         io.execute { db.putLong(Alerter.SOUND_KEY, s.ordinal.toLong()) }
         playingSound = null; previewSound(s)
-    }
-    fun setVoice(on: Boolean) {
-        voiceOn = on
-        // Switching on plays a sample so the user hears what they enabled.
-        io.execute { db.setFlag(Alerter.VOICE_ON, on); if (on) Alerter(ctx).previewVoice() }
     }
 
     /** Re-reads only the running list (cheap), e.g. when the Apps tab opens or after returning from Force stop. */

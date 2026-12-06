@@ -188,8 +188,6 @@
     <string name="sound_hint">Plays at your alarm volume. Tap a sound to choose it.</string>
     <string name="play_sound">Play %1$s</string>
     <string name="stop_sound">Stop %1$s</string>
-    <string name="spoken">Spoken alerts</string>
-    <string name="spoken_sub">Off by default. When on, a short English voice line follows the tone, e.g. \"An app read your contacts in the background\". Follows quiet hours and silent mode like the tone.</string>
     <string name="theme_phone">Phone</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
@@ -283,4 +281,5 @@
     <string name="week_top_kind">Most used: %1$s</string>
     <string name="cat_screen">Screen recording &amp; sharing</string>
     <string name="cat_screen_d">An app recorded or shared your screen, your screen was shown on another display, or USB or wireless debugging was turned on</string>
+    <string name="buy_coffee">Buy me a coffee</string>
 </resources>

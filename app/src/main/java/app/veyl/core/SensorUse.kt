@@ -6,11 +6,12 @@ data class OpAccess(val pkg: String, val op: String, val time: Long, val duratio
 /**
  * One use of the camera or microphone. [pkg] is null when Android did not name the app; [candidates] then lists the
  * apps that could have been it. [lens] is "front", "back" or null. [onScreen]: the app was the one on screen.
- * [ongoing]: still in use when recorded (reported early for long uses).
+ * [ongoing]: still in use when recorded (reported early for long uses). [guess]: what it probably was, in words, when
+ * Veyl ruled out the apps instead of reading the name from Android.
  */
 data class SensorUse(
     val time: Long, val sensor: String, val pkg: String?, val candidates: List<String>, val durationMs: Long,
-    val lens: String?, val screenOn: Boolean, val onScreen: Boolean, val tag: String?, val proxy: String?, val ongoing: Boolean = false,
+    val lens: String?, val screenOn: Boolean, val onScreen: Boolean, val tag: String?, val proxy: String?, val ongoing: Boolean = false, val guess: String? = null,
 )
 
 /** Finds which app's access matches a camera/mic use Veyl saw open at [start] and close at [end]. */
@@ -40,6 +41,7 @@ object SensorText {
     fun title(u: SensorUse, label: (String) -> String): String {
         val n = noun(u)
         return when {
+            u.guess != null -> "${u.guess} ${if (u.ongoing) "is probably using" else "probably used"} the $n"
             u.pkg != null -> "${label(u.pkg)} ${if (u.ongoing) "is using" else "used"} the $n"
             u.candidates.isNotEmpty() -> "${n.substringAfterLast(' ').replaceFirstChar(Char::uppercase)} used by one of: ${u.candidates.joinToString { label(it) }}"
             else -> "An app used the $n"
@@ -66,7 +68,11 @@ object SensorText {
             u.screenOn -> "Your screen was on, showing another app."
             else -> "Your screen was off."
         })
-        if (u.pkg == null) add(if (grantMissing) "Turn on Settings › Advanced: full access history and Telltale will name every app, Samsung and Google ones included."
+        if (u.guess != null) {
+            add("No app that can use the ${if (u.sensor == "MIC") "microphone" else "camera"} was seen running, so this was most likely the phone's own software.")
+            if (u.pkg == null && u.sensor == "CAMERA" && u.lens == "front") add("Phones do this for face unlock, or to keep the screen on while you look at it.")
+        }
+        if (u.pkg == null || u.guess != null) add(if (grantMissing) "Turn on Settings › Advanced: full access history and Telltale will name every app, Samsung and Google ones included."
             else "Android kept no record of which app it was.")
     }.joinToString("\n")
 

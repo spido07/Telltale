@@ -31,7 +31,7 @@ interface Source {
     fun isSystem(pkg: String): Boolean
     /** Phone-wide security settings right now; null if unreadable. */
     fun securityState(): app.veyl.core.SecurityState? = null
-    /** Latest screen recording or sharing per app (needs the access-history permission); null if unreadable. */
+    /** Recent screen recording or sharing (needs Usage access or the access-history permission); null if unreadable. */
     fun screenCaptures(): List<app.veyl.core.ScreenCapture>? = null
     /** Names of the TVs or displays the screen is cast or mirrored to right now; null if unreadable. */
     fun externalDisplays(): List<String>? = null
@@ -61,20 +61,21 @@ class CheckRunner(
         val now = clock()
         val events = ArrayList<Event>()
 
-        val snap = source.snapshot()
         val previous = store.lastSnapshot()
+        val found = source.snapshot()
+        // Read after the snapshot: a share that begins in between is then known when its overlay access is judged.
+        val captures = runCatching { source.screenCaptures() }.getOrNull().orEmpty()
+        val snap = app.veyl.core.ScreenWatch.withoutShareOverlay(found, previous, captures)
         events += SnapshotDiff.diff(previous, snap, now, source::isSystem)
 
         if (store.getLong(ACCESS_FLOOR) == null) store.putLong(ACCESS_FLOOR, now - SEVEN_DAYS)
         val floor = maxOf(store.getLong(ACCESS_FLOOR)!!, now - NINETY_DAYS)
-        if (source.grants().accessHistory) {
-            events += accessEvents(now, floor)
-            runCatching { source.screenCaptures() }.getOrNull()?.let {
-                events += app.veyl.core.ScreenWatch.captureEvents(it, floor, now, source::labelOf, source::isSystem)
-            }
-        }
+        if (source.grants().accessHistory) events += accessEvents(now, floor)
+        events += app.veyl.core.ScreenWatch.captureEvents(captures, floor, now, source::labelOf, source::isSystem)
         val displays = runCatching { source.externalDisplays() }.getOrNull()
-        if (displays != null) events += app.veyl.core.ScreenWatch.displayEvents(store.getLong(DISPLAYS), displays, now)
+        // Many apps share through a display of their own: that is the share just reported, not a second one.
+        val sharing = captures.any { it.started && it.time > now - SHARE_DISPLAY }
+        if (displays != null && !sharing) events += app.veyl.core.ScreenWatch.displayEvents(store.getLong(DISPLAYS), displays, now)
 
         store.prune(now - NINETY_DAYS)
 
@@ -118,6 +119,8 @@ class CheckRunner(
         const val DISPLAYS = "external_displays"
         /** Android may write an access record a moment after it happened; allow one minute of overlap. */
         const val FRESH_SLACK = 60_000L
+        /** A display that appears this soon after a screen share started belongs to it. */
+        const val SHARE_DISPLAY = 30_000L
         const val SEVEN_DAYS = 7 * 86_400_000L
         const val NINETY_DAYS = 90 * 86_400_000L
     }

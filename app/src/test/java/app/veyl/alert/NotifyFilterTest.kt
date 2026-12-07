@@ -93,4 +93,11 @@ class NotifyFilterTest {
 
     @Test fun screenAlertWithoutAnAppStillNotifies() =
         assertEquals(1, NotifyFilter.select(listOf(screen()), defaults, emptySet(), 600).notify.size)
+
+    @Test fun everyScreenShareWarnsEvenWithinTheSameHour() {
+        fun share(t: Long) = Event(t, Severity.ALERT, "screen", "discord", "Discord started sharing", "", "screen:capture:discord:$t")
+        val first = NotifyFilter.select(listOf(share(1)), NotifyPrefs(), emptySet(), 600)
+        assertEquals(1, first.notify.size)
+        assertEquals(1, NotifyFilter.select(listOf(share(2)), NotifyPrefs(), first.newlyNotified, 601).notify.size)
+    }
 }

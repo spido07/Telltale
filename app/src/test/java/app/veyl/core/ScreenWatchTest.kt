@@ -14,11 +14,29 @@ class ScreenWatchTest {
         assertEquals(Severity.ALERT, e.severity)
         assertEquals("screen", e.kind)
         assertEquals("rec", e.pkg)
-        assertEquals("Label rec started recording or sharing your screen", e.title)
+        assertEquals("Label rec can see your screen", e.title)
     }
 
     @Test fun aBuiltInAppCapturingTheScreenIsOnlyLogged() =
         assertEquals(Severity.NORMAL, caps(ScreenCapture("sys", now - 60_000)).single().severity)
+
+    @Test fun aRequestNotKnownToHaveStartedSaysAsked() {
+        val e = caps(ScreenCapture("rec", now - 60_000, started = false)).single()
+        assertEquals(Severity.ALERT, e.severity)
+        assertEquals("Label rec asked to see your screen", e.title)
+        assertEquals("Not you? Stop it from the notification shade.", e.details)
+    }
+
+    @Test fun anUnnamedRequestIsStillAnAlert() {
+        val e = caps(ScreenCapture(null, now - 60_000, started = false)).single()
+        assertEquals(Severity.ALERT, e.severity)
+        assertEquals("An app asked to see your screen", e.title)
+    }
+
+    @Test fun twoSharesInTheSameMinuteAreTwoEvents() {
+        val (a, b) = caps(ScreenCapture("rec", now - 60_000), ScreenCapture("rec", now - 50_000))
+        assertTrue(a.key != b.key)
+    }
 
     @Test fun capturesBeforeTheFloorAreIgnored() = assertTrue(caps(ScreenCapture("rec", floor - 1)).isEmpty())
 

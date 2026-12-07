@@ -29,5 +29,17 @@ class SensorWhoTest {
         assertEquals(Who.Unknown, who(self, true, setOf(self)))
     }
 
+    private fun brief(services: Set<String> = emptySet(), usage: Boolean = true, builtIn: String? = "smartface") =
+        SensorWho.attribute(null, true, services, self, setOf("launcher"), builtIn, usage) { it in camApps }
+
+    @Test fun noAppRunningPointsToTheBuiltInFeature() = assertEquals(Who.BuiltIn("smartface"), brief())
+
+    @Test fun noAppRunningOnAPhoneWithoutAKnownFeatureIsStillBuiltIn() = assertEquals(Who.BuiltIn(null), brief(builtIn = null))
+
+    @Test fun withoutUsageAccessNothingIsRuledOut() = assertEquals(Who.Unknown, brief(usage = false))
+
+    @Test fun aRunningAppIsNamedBesideTheBuiltInFeatureNeverHiddenByIt() =
+        assertEquals(Who.OneOf(listOf("smartface", "spy.app")), brief(services = setOf("spy.app")))
+
     @Test fun nothingKnownIsUnknown() = assertEquals(Who.Unknown, who(null, false, emptySet()))
 }

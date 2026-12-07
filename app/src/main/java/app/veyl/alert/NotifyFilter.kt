@@ -84,7 +84,8 @@ object NotifyFilter {
             if (cat !in prefs.enabled || pkg in prefs.mutedApps) return@filter false
             if (e.kind != "sensor" && cat !in ALWAYS && expected(pkg, cat)) return@filter false
             // At most one warning per app and kind each hour: a later read the same day warns again.
-            val k = "$pkg:${cat.name}:${minuteOfDay / 60}"
+            // Each screen share is a separate act, so every one warns.
+            val k = if (e.kind == "screen") e.key else "$pkg:${cat.name}:${minuteOfDay / 60}"
             if (!seen.add(k)) return@filter false
             added += k
             true

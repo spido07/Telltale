@@ -2,8 +2,6 @@ package app.veyl.work
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -113,7 +111,7 @@ object SensorWatch {
         val s = Session(SystemClock.elapsedRealtime(), System.currentTimeMillis(), lens, screenOn)
         open[sensor] = s
         // Which app the user had on screen as the use began; by the end they may have left it.
-        handler?.postDelayed({ appCtx?.let { s.top = runCatching { Collector(it).liveApps().first }.getOrNull() } }, TOP_MS)
+        handler?.postDelayed({ appCtx?.let { s.top = runCatching { Collector(it).topApp() }.getOrNull() } }, TOP_MS)
         handler?.postDelayed({
             if (open[sensor] === s) { s.reportedLive = true; report(sensor, s, live = true) }
         }, LONG_USE_MS)
@@ -136,17 +134,21 @@ object SensorWatch {
         val duration = endElapsed - s.startElapsed
         val endWall = s.startWall + duration
         val screenOn = s.screenOn
-        val (topNow, services) = collector.liveApps()
+        val topNow = collector.topApp()
         val ops = collector.sensorOps()
         val op = ops?.let { OpMatch.pick(it, sensor, s.startWall, endWall, ctx.packageName) }
-        // Without Android's record: the app on screen, or the only background app able to use the sensor.
+        // Without Android's record: the app on screen, the only background app able to use the sensor, or the phone itself.
         val who = if (op != null) null else {
             val permission = if (sensor == "MIC") Manifest.permission.RECORD_AUDIO else Manifest.permission.CAMERA
-            SensorWho.attribute(s.top ?: topNow, screenOn, services, ctx.packageName, ignored(ctx)) { collector.holds(it, permission) }
+            val faceCheck = KnownFeatures.faceCheck(sensor, s.lens, duration, screenOn) { collector.isSystem(it) && collector.holds(it, permission) }
+            // A service may have been running for days: look back a week, not only at what started lately.
+            SensorWho.attribute(s.top ?: topNow, screenOn, collector.runningServices(hours = 7 * 24).keys, ctx.packageName, collector.homeAndSystemUi(),
+                faceCheck, collector.usageAccess()) { collector.holds(it, permission) }
         }
-        val pkg = op?.pkg ?: when (who) { is Who.OnScreen -> who.pkg; is Who.Background -> who.pkg; else -> null }
+        val guess = (who as? Who.BuiltIn)?.let { b -> b.pkg?.let(KnownFeatures::name) ?: "A built-in ${Company.maker(Build.MANUFACTURER)} feature" }
+        val pkg = op?.pkg ?: when (who) { is Who.OnScreen -> who.pkg; is Who.Background -> who.pkg; is Who.BuiltIn -> who.pkg; else -> null }
         val use = SensorUse(s.startWall, sensor, pkg, (who as? Who.OneOf)?.pkgs.orEmpty(), duration, s.lens,
-            screenOn, SensorText.onScreen(pkg, s.top, topNow, screenOn), op?.tag, op?.proxy, ongoing = live)
+            screenOn, SensorText.onScreen(pkg, s.top, topNow, screenOn), op?.tag, op?.proxy, ongoing = live, guess = guess)
 
         val prefs = NotifySettings(ctx).load()
         val system = pkg != null && collector.isSystem(pkg)
@@ -155,7 +157,7 @@ object SensorWatch {
         val past = db.sensorUses(System.currentTimeMillis() - 30 * 86_400_000L)
         val decision = ExpectedUse.decide(use, expected, past)
         val pm = ctx.packageManager
-        val label = { p: String -> runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p) }
+        val label = { p: String -> KnownFeatures.name(p) ?: runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p) }
         val company = pkg?.let { Company.of(it, collector.signerSubject(it), collector.platformSigned(it), Build.MANUFACTURER) }
         val details = SensorText.details(use, company, system, pkg?.let { KnownFeatures.purpose(it, sensor) }, decision.reason, label, grantMissing = ops == null)
         val event = SensorText.event(use, decision, label, details)
@@ -166,14 +168,5 @@ object SensorWatch {
         // A long use already notified when it was reported live; its final record only updates the Timeline.
         if (fresh.isNotEmpty() && !(s.reportedLive && !live))
             Alerter(ctx).notifyAlerts(fresh)
-    }
-
-    /** The home screen and the system bars are on screen often but never the ones using the camera. */
-    private fun ignored(ctx: Context): Set<String> {
-        val home = runCatching {
-            ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName
-        }.getOrNull()
-        return setOfNotNull(home, "com.android.systemui", "android")
     }
 }

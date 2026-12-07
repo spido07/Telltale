@@ -16,11 +16,12 @@ No account, no ads, no trackers. Telltale has no Internet permission, so nothing
 
 ## ✨ Features
 
-- 🎥 **Live camera & mic alerts**: know instantly when an app turns on the camera or microphone, and whether you were using it.
+- 🎥 **Live camera & mic alerts**: know instantly when an app turns on the camera or microphone, and whether you were using it. Built-in features such as Samsung Smart stay are named too, marked "probably" when Android doesn't say.
 - 🕒 **Privacy timeline**: new apps, permission changes and powerful access (accessibility, device admin and more), in plain words.
-- 🖥️ **Screen alerts**: know when an app records or shares your screen, when your screen is cast to a TV, or when USB or wireless debugging is turned on.
+- 🖥️ **Screen alerts**: know when an app records or shares your screen ("Discord can see your screen"), when your screen is cast to a TV, or when USB or wireless debugging is turned on.
+- 💬 **Short, clear alerts**: which app and what it can reach, in one line. The details are in the timeline.
 - 📊 **Today and this week**: alerts, camera & mic use and changes at a glance, with a 7-day chart.
-- 📱 **App privacy view**: every app ranked by what it can reach, plus an Unused tab for apps you no longer open that still hold access.
+- 📱 **App privacy view**: every app ranked by what it can reach, the ones you downloaded first, plus an Unused tab for apps you no longer open that still hold access.
 - 🌐 **Your language**: English, Hindi, Tamil, Arabic, Spanish and Indonesian.
 - 🎨 **Your style**: light, dark or same as your phone.
 
@@ -55,14 +56,14 @@ You can turn USB debugging off again right after. The same command is in **Setti
 
 ## 🔋 Light on battery
 
-Real-time protection is always on, so we checked what it costs. On a Galaxy S23 in everyday use, over 10 h 34 min on battery:
+Real-time protection is always on, so we checked what it costs. With Telltale 2.0 on a Galaxy S23 in everyday use, over 10 h 34 min on battery:
 
 | | Battery used |
 |---|---|
 | Whole phone | 1308 mAh |
 | **Telltale** | **about 2.9 mAh (0.07% of the battery)** |
 
-At that rate, a full day is **roughly 0.2% of the battery**. These are Android's own estimates from one phone, so yours will differ. [See the raw data, the limits and how to test it yourself](docs/battery-test.md).
+At that rate, a full day is **roughly 0.2% of the battery**. These are Android's own estimates from one phone, so yours will differ. The code here has since gained a quick screen-share check every 10 seconds while the screen is on, which this test doesn't include. [See the raw data, the limits and how to test it yourself](docs/battery-test.md).
 
 ## 🛠️ Build
 

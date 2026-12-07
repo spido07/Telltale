@@ -90,6 +90,8 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
     fun open(i: Intent) = runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item { Text(L.s(app.veyl.R.string.settings_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) }
+        item { SectionLabel(L.s(app.veyl.R.string.sec_language)) }
+        item { Group { LanguagePicker() } }
         item { SectionLabel(L.s(app.veyl.R.string.sec_setup)) }
         item {
             Group {
@@ -142,8 +144,6 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
         }
         item { SectionLabel(L.s(app.veyl.R.string.sec_appearance)) }
         item { Group { Appearance() } }
-        item { SectionLabel(L.s(app.veyl.R.string.sec_language)) }
-        item { Group { LanguagePicker() } }
         item { SectionLabel(L.s(app.veyl.R.string.sec_checking)) }
         item {
             Group {
@@ -194,10 +194,8 @@ fun SettingsScreen(s: VeylState, askNotifications: () -> Unit, openNotifications
                 }
                 Row(Modifier.fillMaxWidth().clickable { open(Intent(Intent.ACTION_VIEW, Uri.parse(COFFEE_URL))) }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(L.s(app.veyl.R.string.buy_coffee), style = MaterialTheme.typography.titleSmall)
-                        Text(COFFEE_URL.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
+                    Text(L.s(app.veyl.R.string.buy_coffee), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.weight(1f))
                     Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(L.s(app.veyl.R.string.open_source), style = MaterialTheme.typography.labelMedium,

@@ -17,13 +17,22 @@ object LiveWatch {
     private const val TAG = "VeylLive"
     private const val SETTLE_MS = 1_500L // several ops often change together; check once after they settle
 
+    private const val SHARE_MS = 10_000L // Android has no callback for a screen share: look this often while the screen is on
+
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
-    private val modeListener = AppOpsManager.OnOpChangedListener { op, pkg -> poke("mode $op $pkg") }
+    private val modeListener = AppOpsManager.OnOpChangedListener { op, pkg ->
+        if (pkg != null) accessChanged = (accessChanged + (pkg to System.currentTimeMillis())).takeLast(20)
+        poke("mode $op $pkg")
+    }
     private var activeListener: Any? = null
     private var displayListener: android.hardware.display.DisplayManager.DisplayListener? = null
     private var debugObserver: android.database.ContentObserver? = null
     var activeWatching = false; private set
+    /** When the latest new displays appeared: an app sharing the screen often captures into one. */
+    @Volatile var displaysAdded = emptyList<Long>(); private set
+    /** The apps whose access Android changed most recently, and when. */
+    @Volatile var accessChanged = emptyList<Pair<String, Long>>(); private set
 
     @Synchronized fun start(ctx: Context) {
         if (thread != null) return
@@ -45,7 +54,7 @@ object LiveWatch {
         // Casting or mirroring to a TV, and USB or wireless debugging being switched on: check at once, not at the next timer.
         runCatching {
             val l = object : android.hardware.display.DisplayManager.DisplayListener {
-                override fun onDisplayAdded(id: Int) = poke("display + $id")
+                override fun onDisplayAdded(id: Int) { displaysAdded = (displaysAdded + System.currentTimeMillis()).takeLast(20); poke("display + $id") }
                 override fun onDisplayRemoved(id: Int) = poke("display - $id")
                 override fun onDisplayChanged(id: Int) {}
             }
@@ -59,6 +68,7 @@ object LiveWatch {
             debugObserver = o
         }.onFailure { Log.i(TAG, "settings watch unavailable: $it") }
         appCtx = app
+        handler?.postDelayed(shareLook, SHARE_MS)
         Log.i(TAG, "watching $watched ops for mode changes, active=$activeWatching")
     }
 
@@ -75,6 +85,19 @@ object LiveWatch {
 
     private var appCtx: Context? = null
     private val check = Runnable { appCtx?.let { runCatching { Checks.runOnce(it) }.onFailure { e -> Log.w(TAG, "check failed", e) } } }
+
+    private var lastShare = 0L
+    /** A short look at the last minutes of usage history; a new screen share starts a full check, which alerts. */
+    private val shareLook = object : Runnable {
+        override fun run() {
+            val ctx = appCtx ?: return
+            if (ctx.getSystemService(android.os.PowerManager::class.java).isInteractive) {
+                val latest = app.veyl.system.Collector(ctx).let { if (it.usageAccess()) it.sharePrompts(minutes = 3) else null }?.maxOfOrNull { it.asked } ?: 0L
+                if (latest > lastShare) { lastShare = latest; poke("screen share") }
+            }
+            handler?.postDelayed(this, SHARE_MS)
+        }
+    }
 
     private fun poke(why: String) {
         val h = handler ?: return

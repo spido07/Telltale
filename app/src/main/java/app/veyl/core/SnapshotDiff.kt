@@ -43,7 +43,7 @@ object SnapshotDiff {
         val lost = (o.granted - n.granted).filter { Rules.friendlyPermission(it) != null }
         gained.groupBy { Rules.friendlyPermission(it)!! }.forEach { (name, perms) ->
             val sev = if (sys) Severity.NORMAL else Severity.NOTICE
-            out += Event(now, sev, "grant", n.pkg, "${n.label} was given access to your $name",
+            out += Event(now, sev, "grant", n.pkg, "${n.label} can now use your ${if (name == "background location") "location all the time" else name}",
                 perms.joinToString { it.substringAfterLast('.') } + if (sys) SYSTEM_NOTE else "", "grant:${n.pkg}:$name:$now")
         }
         if (lost.isNotEmpty()) {

@@ -1,7 +1,7 @@
 package app.veyl.core
 
-/** A foreground-service start or stop, as Android's usage history records it. */
-data class ServiceEvent(val pkg: String, val started: Boolean, val time: Long)
+/** A foreground-service start or stop, as Android's usage history records it. [service]: the service's class name. */
+data class ServiceEvent(val pkg: String, val started: Boolean, val time: Long, val service: String = "")
 
 /** An app not opened for a long time that still holds sensitive permissions. */
 data class SleepingApp(val pkg: String, val idleDays: Int, val permissions: List<String>)
@@ -11,14 +11,19 @@ object AppActivity {
     const val SLEEP_DAYS = 30
     private const val DAY = 86_400_000L
 
-    /** Apps whose background service is running right now, with the time it started. */
-    fun runningNow(events: List<ServiceEvent>, self: String): Map<String, Long> {
-        val since = HashMap<String, Long>()
+    /**
+     * Apps whose background service is running right now, with the time it started. Nothing survives a restart, but a
+     * phone that goes off writes no stop for what was running, so events before [bootTime] do not count. An app can run
+     * several services: it is running until the last one stops.
+     */
+    fun runningNow(events: List<ServiceEvent>, self: String, bootTime: Long = 0L): Map<String, Long> {
+        val since = HashMap<Pair<String, String>, Long>()
         for (e in events.sortedBy { it.time }) {
-            if (e.pkg == self) continue
-            if (e.started) since[e.pkg] = e.time else since.remove(e.pkg)
+            if (e.pkg == self || e.time < bootTime) continue
+            val k = e.pkg to e.service
+            if (e.started) since[k] = e.time else since.remove(k)
         }
-        return since
+        return since.entries.groupBy({ it.key.first }, { it.value }).mapValues { it.value.min() }
     }
 
     /**

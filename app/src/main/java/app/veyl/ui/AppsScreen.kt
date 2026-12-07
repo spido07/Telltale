@@ -113,9 +113,9 @@ fun AppsScreen(s: VeylState, openApp: (String) -> Unit) {
     val bgTitles = remember(s.events) { s.events.filter { it.pkg != null && it.severity == Severity.ALERT && (it.kind == "access" || it.kind == "sensor") }.groupBy({ it.pkg!! }, { it.title }) }
     // Apps you installed, holding a sensitive permission, not opened for 30+ days (AppActivity.sleeping), with the days idle.
     val idle = remember(s.sleeping) { s.sleeping.associate { it.pkg to it.idleDays } }
-    val list = remember(launchable, query, sort, s.events, idle) { launchable.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }.let { l ->
+    val list = remember(launchable, query, sort, s.events, idle, s.systemApps) { launchable.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }.let { l ->
         when (sort) {
-            Sort.ACCESS -> l.sortedBy { PrivacyScore.score(it, weekAlerts(s, it.pkg)) }
+            Sort.ACCESS -> PrivacyScore.mostAccess(l, { weekAlerts(s, it) }, { it in s.systemApps })
             Sort.RECENT -> l.filter { it.pkg in lastChange }.sortedByDescending { lastChange[it.pkg] }
             Sort.UNUSED -> l.filter { it.pkg in idle }.sortedByDescending { idle[it.pkg] }
             Sort.SIDELOADED -> l.filter { it.installer != null && !Rules.isTrustedInstaller(it.installer) }.sortedBy { it.label.lowercase() }

@@ -146,11 +146,51 @@ class Collector(private val ctx: Context) : Source {
         }
     }.getOrNull()
 
+    override fun screenCaptures(): List<app.veyl.core.ScreenCapture>? = if (usageAccess()) sharePrompts() else captureOps()
+
+    /** Screen-share prompts of the last [minutes], from the usage history (Usage access). See [app.veyl.core.SharePrompt]. */
+    fun sharePrompts(minutes: Int = 30): List<app.veyl.core.ScreenCapture>? = runCatching<List<app.veyl.core.ScreenCapture>?> {
+        // Android's own intent for the prompt names its screen, also on phones whose maker replaced it.
+        val prompt = ctx.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent().component ?: return@runCatching null
+        val now = System.currentTimeMillis()
+        val q = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java).queryEvents(now - minutes * 60_000L, now + 1_000)
+        val e = android.app.usage.UsageEvents.Event()
+        val steps = buildList {
+            while (q.hasNextEvent()) {
+                q.getNextEvent(e)
+                val kind = when (e.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> app.veyl.core.UsageStep.Kind.RESUMED
+                    android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> app.veyl.core.UsageStep.Kind.PAUSED
+                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_START -> app.veyl.core.UsageStep.Kind.SERVICE_START
+                    else -> continue
+                }
+                add(app.veyl.core.UsageStep(e.timeStamp, kind, e.packageName, e.className.orEmpty()))
+            }
+        }
+        app.veyl.core.SharePrompt.find(steps, "${prompt.packageName}/${prompt.className}", homeAndSystemUi(), now,
+            app.veyl.work.LiveWatch.displaysAdded, app.veyl.work.LiveWatch.accessChanged, ::sharesScreen)
+    }.getOrNull()
+
+    /** True when [cls] is a service [pkg] declares for recording or sharing the screen. */
+    private fun sharesScreen(pkg: String, cls: String): Boolean = runCatching {
+        pm.getServiceInfo(android.content.ComponentName(pkg, cls), 0).foregroundServiceType and
+            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION != 0
+    }.getOrDefault(false)
+
+    /** The home screen and the system bars: on screen often, but never the app using the camera or sharing the screen. */
+    fun homeAndSystemUi(): Set<String> {
+        val home = runCatching {
+            pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        }.getOrNull()
+        return setOfNotNull(home, "com.android.systemui", "android")
+    }
+
     /**
-     * Latest screen recording or sharing per app: Android logs each start of a screen capture under the PROJECT_MEDIA
-     * app-op. Needs GET_APP_OPS_STATS; null without it. Same binder call as above.
+     * Latest screen recording or sharing per app from the PROJECT_MEDIA app-op, for phones without Usage access. Android
+     * checks the op before it shows its prompt, and writes that as a rejection even when the user then allows it: a
+     * rejection means the app asked. Needs GET_APP_OPS_STATS; null without it. Same binder call as above.
      */
-    override fun screenCaptures(): List<app.veyl.core.ScreenCapture>? = runCatching<List<app.veyl.core.ScreenCapture>?> {
+    private fun captureOps(): List<app.veyl.core.ScreenCapture>? = runCatching<List<app.veyl.core.ScreenCapture>?> {
         val aom = ctx.getSystemService(AppOpsManager::class.java)
         val list = AppOpsManager::class.java.getMethod("getPackagesForOps", Array<String>::class.java)
             .invoke(aom, arrayOf("android:project_media")) as? List<*> ?: return@runCatching null
@@ -161,8 +201,9 @@ class Collector(private val ctx: Context) : Source {
                 val pkg = po.javaClass.getMethod("getPackageName").invoke(po) as String
                 for (e in po.javaClass.getMethod("getOps").invoke(po) as List<*>) {
                     e ?: continue
-                    val time = e.javaClass.getMethod("getLastAccessTime", Int::class.javaPrimitiveType).invoke(e, all) as Long
-                    if (time > 0) add(app.veyl.core.ScreenCapture(pkg, time))
+                    val used = e.javaClass.getMethod("getLastAccessTime", Int::class.javaPrimitiveType).invoke(e, all) as Long
+                    val asked = e.javaClass.getMethod("getLastRejectTime", Int::class.javaPrimitiveType).invoke(e, all) as Long
+                    if (maxOf(used, asked) > 0) add(app.veyl.core.ScreenCapture(pkg, maxOf(used, asked), started = used >= asked))
                 }
             }
         }
@@ -211,8 +252,15 @@ class Collector(private val ctx: Context) : Source {
             .unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName) == AppOpsManager.MODE_ALLOWED
     }.getOrDefault(false)
 
+    /** When the phone last started (wall clock). */
+    private fun bootTime() = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+
+    /** Apps running a foreground service now, and since when. Needs Usage access; empty without it. */
+    fun runningServices(hours: Int = 72): Map<String, Long> =
+        app.veyl.core.AppActivity.runningNow(serviceEvents(hours), ctx.packageName, bootTime())
+
     /** Foreground-service starts and stops of the last [hours] hours, from Android's usage history. */
-    fun serviceEvents(hours: Int = 72): List<app.veyl.core.ServiceEvent> = runCatching {
+    private fun serviceEvents(hours: Int): List<app.veyl.core.ServiceEvent> = runCatching {
         val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
         val now = System.currentTimeMillis()
         val q = usm.queryEvents(now - hours * 3_600_000L, now)
@@ -221,35 +269,29 @@ class Collector(private val ctx: Context) : Source {
             while (q.hasNextEvent()) {
                 q.getNextEvent(e)
                 when (e.eventType) {
-                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_START -> add(app.veyl.core.ServiceEvent(e.packageName, true, e.timeStamp))
-                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_STOP -> add(app.veyl.core.ServiceEvent(e.packageName, false, e.timeStamp))
+                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_START -> add(app.veyl.core.ServiceEvent(e.packageName, true, e.timeStamp, e.className.orEmpty()))
+                    android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_STOP -> add(app.veyl.core.ServiceEvent(e.packageName, false, e.timeStamp, e.className.orEmpty()))
                 }
             }
         }
     }.getOrDefault(emptyList())
 
-    /**
-     * From the last [minutes] of usage history: the app on screen now (null if unknown) and the apps running a
-     * foreground service now. Needs Usage access; without it both are empty.
-     */
-    fun liveApps(minutes: Int = 30): Pair<String?, Set<String>> = runCatching {
+    /** The app on screen now, from the last [minutes] of usage history since the phone started; null if unknown or without Usage access. */
+    fun topApp(minutes: Int = 30): String? = runCatching {
         val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
         val now = System.currentTimeMillis()
-        val q = usm.queryEvents(now - minutes * 60_000L, now + 1_000)
+        val q = usm.queryEvents(maxOf(now - minutes * 60_000L, bootTime()), now + 1_000)
         val e = android.app.usage.UsageEvents.Event()
         var top: String? = null
-        val services = HashSet<String>()
         while (q.hasNextEvent()) {
             q.getNextEvent(e)
             when (e.eventType) {
                 android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> top = e.packageName
                 android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> if (top == e.packageName) top = null
-                android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_START -> services += e.packageName
-                android.app.usage.UsageEvents.Event.FOREGROUND_SERVICE_STOP -> services -= e.packageName
             }
         }
-        top to services
-    }.getOrDefault(null to emptySet())
+        top
+    }.getOrNull()
 
     /** True when [pkg] holds [permission] right now. */
     fun holds(pkg: String, permission: String): Boolean =

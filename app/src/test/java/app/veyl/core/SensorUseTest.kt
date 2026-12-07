@@ -44,6 +44,29 @@ class SensorUseTest {
         assertEquals("An app used the front camera", SensorText.title(use(pkg = null)) { it })
     }
 
+    @Test fun aBuiltInFeatureIsNamedAsProbable() {
+        assertEquals("Samsung Smart stay probably used the front camera", SensorText.title(use().copy(guess = "Samsung Smart stay")) { "SmartFaceService" })
+        assertEquals("A built-in Xiaomi feature probably used the front camera",
+            SensorText.title(use(pkg = null).copy(guess = "A built-in Xiaomi feature")) { it })
+    }
+
+    @Test fun detailsOfAProbableFeatureSayHowItWasWorkedOut() {
+        val d = SensorText.details(use(pkg = null).copy(guess = "A built-in Xiaomi feature"), null, false, null, null, { it }, grantMissing = true)
+        assertTrue(d.contains("No app that can use the camera was seen running"))
+        assertTrue(d.contains("face unlock"))
+        assertTrue(d.contains("full access history"))
+    }
+
+    @Test fun onlyABriefFrontCameraUseWithTheScreenOnFitsAFaceCheck() {
+        val has = { p: String -> p == smart }
+        assertEquals(smart, KnownFeatures.faceCheck("CAMERA", "front", 699, true, has))
+        assertNull(KnownFeatures.faceCheck("CAMERA", "back", 699, true, has))
+        assertNull(KnownFeatures.faceCheck("CAMERA", "front", 20_000, true, has))
+        assertNull(KnownFeatures.faceCheck("CAMERA", "front", 699, false, has))
+        assertNull(KnownFeatures.faceCheck("MIC", null, 699, true, has))
+        assertNull(KnownFeatures.faceCheck("CAMERA", "front", 699, true) { false })
+    }
+
     @Test fun summaryLine() {
         assertEquals("0.2 s · screen on · 6× today", SensorText.summary(use(), todayCount = 6))
         assertEquals("12 s · screen off", SensorText.summary(use(dur = 12_000, screenOn = false), todayCount = 1))

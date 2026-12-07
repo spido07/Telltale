@@ -35,7 +35,7 @@ object Company {
     fun of(pkg: String, certSubject: String?, platform: Boolean, manufacturer: String): String? =
         fromCert(certSubject) ?: fromPackage(pkg) ?: if (platform) maker(manufacturer) else null
 
-    private fun maker(m: String): String = fromCert("O=$m") ?: m.replaceFirstChar(Char::uppercase)
+    fun maker(m: String): String = fromCert("O=$m") ?: m.replaceFirstChar(Char::uppercase)
 }
 
 /** Common built-in phone features that use the camera or microphone, so a short use can be explained. */
@@ -59,6 +59,20 @@ object KnownFeatures {
         "com.oplus.faceunlock:CAMERA" to "face unlock",
         "com.coloros.faceunlock:CAMERA" to "face unlock",
     )
+
+    /** Features that look through the front camera for a moment to see whether someone is watching the screen. */
+    private val faceChecks = linkedMapOf(
+        "com.samsung.android.smartface" to "Samsung Smart stay",
+        "com.google.android.as" to "Google Screen attention",
+    )
+    private const val FACE_CHECK_MS = 3_000L
+
+    /** The face-check feature of this phone that fits a use: front camera, a moment long, screen on. [usable]: built in and allowed to use the camera. */
+    fun faceCheck(sensor: String, lens: String?, durationMs: Long, screenOn: Boolean, usable: (String) -> Boolean): String? =
+        if (sensor == "CAMERA" && lens == "front" && screenOn && durationMs <= FACE_CHECK_MS) faceChecks.keys.firstOrNull(usable) else null
+
+    /** A name people know, for a service whose own label is technical ("SmartFaceService"). */
+    fun name(pkg: String): String? = faceChecks[pkg]
 
     fun purpose(pkg: String, sensor: String): String? = features["$pkg:$sensor"]
 }

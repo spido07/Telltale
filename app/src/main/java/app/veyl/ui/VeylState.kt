@@ -104,7 +104,7 @@ class VeylState(private val ctx: Context) {
             val np = notify.load()
             val lc = db.getLong(app.veyl.work.CheckRunner.LAST_CHECK)
             val ua = collector.usageAccess()
-            val run = if (ua) app.veyl.core.AppActivity.runningNow(collector.serviceEvents(), ctx.packageName) else emptyMap()
+            val run = if (ua) collector.runningServices() else emptyMap()
             val slp = if (ua) runCatching {
                 // Two years back (Android keeps yearly usage that long): with only 60 days, an app last opened earlier fell back to its install date.
                 app.veyl.core.AppActivity.sleeping(snap, collector.lastUsed(730), collector.installTimes(snap.keys), System.currentTimeMillis())
@@ -191,7 +191,7 @@ class VeylState(private val ctx: Context) {
 
     fun refreshRunning() = io.execute {
         val ua = collector.usageAccess()
-        val run = if (ua) app.veyl.core.AppActivity.runningNow(collector.serviceEvents(), ctx.packageName) else emptyMap()
+        val run = if (ua) collector.runningServices() else emptyMap()
         main.post { usageAccess = ua; running = run }
     }
 

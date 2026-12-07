@@ -197,11 +197,49 @@ class CheckRunnerTest {
         assertEquals(listOf("rec"), r.freshAlerts.filter { it.kind == "screen" }.map { it.pkg })
     }
 
-    @Test fun screenCapturesNeedTheAccessHistoryPermission() {
+    @Test fun aShareThatAlsoShowsAsADisplayAlertsOnce() {
+        val store = FakeStore(); val src = FakeSource().apply { displays = emptyList() }
+        runner(store, src).run()
+        src.captures = listOf(ScreenCapture("rec", now + 30_000)); src.displays = listOf("WebRTC_ScreenCapture")
+        assertEquals(listOf("rec"), runner(store, src, now + 35_000).run().freshAlerts.filter { it.kind == "screen" }.map { it.pkg })
+        assertTrue(runner(store, src, now + 200_000).run().newEvents.none { it.kind == "screen" })
+    }
+
+    @Test fun aDisplayLongAfterAShareStillAlerts() {
+        val store = FakeStore(); val src = FakeSource().apply { displays = emptyList() }
+        runner(store, src).run()
+        src.captures = listOf(ScreenCapture("rec", now + 30_000))
+        runner(store, src, now + 35_000).run()
+        src.displays = listOf("Living room TV")
+        assertEquals(1, runner(store, src, now + 600_000).run().freshAlerts.count { it.key.startsWith("screen:display:") })
+    }
+
+    private fun overlay(on: Boolean) = mapOf("rec" to AppSnapshot("rec", "Rec", "1", 1, "com.android.vending", emptySet(), if (on) setOf("overlay") else emptySet()))
+
+    @Test fun drawingOverAppsWhileSharingIsNotReportedAsAChange() {
+        val store = FakeStore(); val src = FakeSource(apps = overlay(false))
+        runner(store, src).run()
+        src.apps = overlay(true); src.captures = listOf(ScreenCapture("rec", now + 30_000))
+        val during = runner(store, src, now + 32_000).run().newEvents + runner(store, src, now + 92_000).run().newEvents
+        src.apps = overlay(false)
+        val after = runner(store, src, now + 120_000).run().newEvents
+        assertEquals(listOf("screen"), (during + after).filter { it.pkg == "rec" }.map { it.kind })
+    }
+
+    @Test fun drawingOverAppsThatStaysAfterTheShareIsReported() {
+        val store = FakeStore(); val src = FakeSource(apps = overlay(false))
+        runner(store, src).run()
+        src.apps = overlay(true); src.captures = listOf(ScreenCapture("rec", now + 30_000))
+        runner(store, src, now + 32_000).run()
+        src.captures = emptyList() // the share is no longer recent
+        assertEquals(listOf("special_on"), runner(store, src, now + 3_600_000).run().newEvents.filter { it.pkg == "rec" }.map { it.kind })
+    }
+
+    @Test fun screenSharesAlertWithoutTheAccessHistoryPermission() {
         val store = FakeStore(); val src = FakeSource(grants = Grants(appOps = false))
         runner(store, src).run()
         src.captures = listOf(ScreenCapture("rec", now + 30_000))
-        assertTrue(runner(store, src, now + 60_000).run().newEvents.none { it.kind == "screen" })
+        assertEquals(listOf("rec"), runner(store, src, now + 60_000).run().freshAlerts.filter { it.kind == "screen" }.map { it.pkg })
     }
 
 }

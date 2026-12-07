@@ -68,6 +68,7 @@ Sub-totals such as `cpu:fg` and `cpu:bg` are left out for readability. 2.90 mAh 
 - Work the Android system does when Telltale asks it for information may be counted under the system, not under Telltale, so the true cost can be somewhat higher.
 - This is one phone on one day. Other phones, more installed apps or more screen time will give different numbers.
 - The full-day figure is calculated from the 10.5-hour test.
+- The test covers the 2.0 release only. Later code also looks for a new screen share every 10 seconds while the screen is on. That cost has not been measured yet.
 
 ## Try it on your phone
 

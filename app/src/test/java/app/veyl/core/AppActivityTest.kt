@@ -30,6 +30,18 @@ class AppActivityTest {
         assertTrue(AppActivity.runningNow(listOf(ServiceEvent("app.veyl", true, 1)), self = "app.veyl").isEmpty())
     }
 
+    @Test fun aServiceFromBeforeTheLastRestartIsNotRunning() {
+        // The phone went off 3 s after the music started: Android never wrote a stop.
+        val boot = now - 1_000_000
+        val ev = listOf(ServiceEvent("music", true, boot - 60_000), ServiceEvent("vpn", true, boot + 5_000))
+        assertEquals(mapOf("vpn" to boot + 5_000), AppActivity.runningNow(ev, self = "app.veyl", bootTime = boot))
+    }
+
+    @Test fun stoppingOneServiceKeepsTheAppsOtherServiceRunning() {
+        val ev = listOf(ServiceEvent("a", true, 1, "Player"), ServiceEvent("a", true, 2, "Download"), ServiceEvent("a", false, 3, "Download"))
+        assertEquals(mapOf("a" to 1L), AppActivity.runningNow(ev, self = "x"))
+    }
+
     private fun app(pkg: String, granted: Set<String>, installer: String? = "com.android.vending") =
         AppSnapshot(pkg, pkg, "1", 1, installer, granted, emptySet())
 

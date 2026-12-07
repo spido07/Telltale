@@ -15,5 +15,13 @@ class PrivacyScoreTest {
 
     @Test fun backgroundAlertsWeighMore() = assertEquals(76, PrivacyScore.score(app(), backgroundAlertsThisWeek = 2))
 
+    @Test fun mostAccessListsDownloadedAppsFirstThenBuiltInOnes() {
+        fun named(pkg: String, vararg perms: String) = app(*perms).copy(pkg = pkg)
+        val apps = listOf(named("sys.much", "CAMERA", "READ_SMS", "READ_CONTACTS"), named("mine.little", "CAMERA"),
+            named("sys.little", "CAMERA"), named("mine.much", "CAMERA", "READ_SMS"))
+        assertEquals(listOf("mine.much", "mine.little", "sys.much", "sys.little"),
+            PrivacyScore.mostAccess(apps, { 0 }, { it.startsWith("sys.") }).map { it.pkg })
+    }
+
     @Test fun neverBelowZero() = assertEquals(0, PrivacyScore.score(app("CAMERA"), backgroundAlertsThisWeek = 20))
 }

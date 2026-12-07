@@ -49,7 +49,7 @@ class SnapshotDiffTest {
         val old = mapOf("t" to app("t", "Telegram"))
         val new = mapOf("t" to app("t", "Telegram", granted = p("READ_CALL_LOG")))
         val ev = SnapshotDiff.diff(old, new, now).single()
-        assertEquals("Telegram was given access to your call log", ev.title)
+        assertEquals("Telegram can now use your call log", ev.title)
         assertEquals(Severity.NOTICE, ev.severity)
     }
 

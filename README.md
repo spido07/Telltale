@@ -27,7 +27,7 @@ No account, no ads, no trackers. Telltale has no Internet permission, so nothing
 
 ## 📥 Install
 
-1. Download **[Telltale-2.0.apk](https://github.com/spido07/Telltale/releases/latest)** on your phone and open it.
+1. Download **[Telltale-2.1.apk](https://github.com/spido07/Telltale/releases/latest)** on your phone and open it.
 2. In Telltale, open **Settings › Setup** and turn on the switches: *Notifications*, *Usage access*, *Do Not Disturb access* and *Run in background*. That's it: real-time protection is always on.
 
 > F-Droid listing is planned once the project is three months old.
@@ -63,7 +63,7 @@ Real-time protection is always on, so we checked what it costs. With Telltale 2.
 | Whole phone | 1308 mAh |
 | **Telltale** | **about 2.9 mAh (0.07% of the battery)** |
 
-At that rate, a full day is **roughly 0.2% of the battery**. These are Android's own estimates from one phone, so yours will differ. The code here has since gained a quick screen-share check every 10 seconds while the screen is on, which this test doesn't include. [See the raw data, the limits and how to test it yourself](docs/battery-test.md).
+At that rate, a full day is **roughly 0.2% of the battery**. These are Android's own estimates from one phone, so yours will differ. Version 2.1 adds a quick screen-share check every 10 seconds while the screen is on, which this test doesn't include. [See the raw data, the limits and how to test it yourself](docs/battery-test.md).
 
 ## 🛠️ Build
 

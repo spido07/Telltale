@@ -1,0 +1,7 @@
+Telltale 2.1
+- Screen-share alerts now name the app, no computer needed
+- Shorter alerts you understand at a glance
+- Built-in camera features such as Samsung Smart stay are named, marked "probably"
+- Running now no longer lists apps that have stopped
+- Most access shows the apps you downloaded first
+- Language is now at the top of Settings

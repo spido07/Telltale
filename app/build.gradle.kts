@@ -10,8 +10,8 @@ android {
         applicationId = "app.veyl"
         minSdk = 30
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.0"
+        versionCode = 8
+        versionName = "2.1"
     }
     buildTypes {
         release {

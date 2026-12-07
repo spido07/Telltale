@@ -53,6 +53,17 @@ You can turn USB debugging off again right after. The same command is in **Setti
 - History stays on the phone for 90 days. App backup is off.
 - Lock-screen alerts say only "Privacy alert" until you unlock.
 
+## 🔋 Light on battery
+
+Real-time protection is always on, so we checked what it costs. On a Galaxy S23 in everyday use, over 10 h 34 min on battery:
+
+| | Battery used |
+|---|---|
+| Whole phone | 1308 mAh |
+| **Telltale** | **about 2.9 mAh (0.07% of the battery)** |
+
+At that rate, a full day is **roughly 0.2% of the battery**. These are Android's own estimates from one phone, so yours will differ. [See the raw data, the limits and how to test it yourself](docs/battery-test.md).
+
 ## 🛠️ Build
 
 Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Put `sdk.dir=/path/to/sdk` in `local.properties`, then:
